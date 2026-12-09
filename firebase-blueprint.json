@@ -1,0 +1,553 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Public-safe user account, role assignment, course access status, and sequential lesson progress.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "instructor", "admin"]
+        },
+        "accessStatus": {
+          "type": "string",
+          "enum": ["none", "pending", "approved", "revoked"]
+        },
+        "completedLessonIds": {
+          "type": "array",
+          "description": "List of completed lesson IDs, bounded to 22 lessons."
+        },
+        "lastLessonOrder": {
+          "type": "integer",
+          "description": "Last accessed lesson number between 1 and 22."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "photoURL",
+        "role",
+        "accessStatus",
+        "completedLessonIds",
+        "lastLessonOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII contact information readable only by the user or admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "phone", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authoritative admin membership document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "addedBy", "createdAt"]
+    },
+    "LessonMetadata": {
+      "title": "LessonMetadata",
+      "description": "Public syllabus metadata for one of the 22 Sanskrit lessons without protected video URLs.",
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "integer"
+        },
+        "moduleTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "sanskritTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "durationMinutes": {
+          "type": "integer"
+        },
+        "keyVocabulary": {
+          "type": "array",
+          "description": "Up to 10 Sanskrit vocabulary items for this lesson."
+        },
+        "isFreePreview": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "order",
+        "moduleTitle",
+        "title",
+        "sanskritTitle",
+        "description",
+        "durationMinutes",
+        "keyVocabulary",
+        "isFreePreview",
+        "updatedAt"
+      ]
+    },
+    "LessonMedia": {
+      "title": "LessonMedia",
+      "description": "Protected video stream URL and study notes accessible only to approved sequential learners, instructors, and admins.",
+      "type": "object",
+      "properties": {
+        "order": {
+          "type": "integer"
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "studyNotes": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["order", "videoUrl", "studyNotes", "updatedAt"]
+    },
+    "PaymentSubmission": {
+      "title": "PaymentSubmission",
+      "description": "Online gateway payment submission awaiting admin verification and access grant.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "payerEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "payerPhone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 40
+        },
+        "gateway": {
+          "type": "string",
+          "enum": ["esewa", "khalti", "connectips", "card"]
+        },
+        "transactionRef": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "amountNpr": {
+          "type": "number"
+        },
+        "remarks": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "reviewNote": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "userName",
+        "payerEmail",
+        "payerPhone",
+        "gateway",
+        "transactionRef",
+        "amountNpr",
+        "remarks",
+        "status",
+        "reviewedBy",
+        "reviewNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CourseSettings": {
+      "title": "CourseSettings",
+      "description": "Course fee, gateway recipient identifiers, and curriculum seeding status.",
+      "type": "object",
+      "properties": {
+        "courseTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "teacherName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "feeNpr": {
+          "type": "number"
+        },
+        "feeUsd": {
+          "type": "number"
+        },
+        "esewaId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "khaltiId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "bankAccount": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "seeded": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "courseTitle",
+        "teacherName",
+        "feeNpr",
+        "feeUsd",
+        "esewaId",
+        "khaltiId",
+        "bankAccount",
+        "seeded",
+        "updatedAt"
+      ]
+    },
+    "QuizResult": {
+      "title": "QuizResult",
+      "description": "Per-lesson 10-mark quiz score and pass state (minimum 5 marks required to unlock next lesson).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "score": {
+          "type": "integer"
+        },
+        "totalMarks": {
+          "type": "integer"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "attempts": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "lessonId",
+        "order",
+        "score",
+        "totalMarks",
+        "passed",
+        "attempts",
+        "updatedAt"
+      ]
+    },
+    "LessonQuiz": {
+      "title": "LessonQuiz",
+      "description": "Admin-managed quiz questions (1 to 10 questions) for a lesson.",
+      "type": "object",
+      "properties": {
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "questions": {
+          "type": "array",
+          "description": "Up to 10 multiple-choice quiz questions created or edited by Admin."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["lessonId", "order", "questions", "updatedAt"]
+    },
+    "LessonStudyMaterial": {
+      "title": "LessonStudyMaterial",
+      "description": "Structured reference material, grouped word lists (e.g. masculine/feminine/neuter), and extra practice exercises per lesson.",
+      "type": "object",
+      "properties": {
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "sections": {
+          "type": "array",
+          "description": "Up to 8 categorized reference sections (headings + word/example lists)."
+        },
+        "practiceExercises": {
+          "type": "array",
+          "description": "Up to 12 self-practice exercises with answers."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["lessonId", "order", "summary", "sections", "practiceExercises", "updatedAt"]
+    },
+    "LessonFeedback": {
+      "title": "LessonFeedback",
+      "description": "Student doubts and lesson error reports/suggestions with admin resolution tracking.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonOrder": {
+          "type": "integer"
+        },
+        "lessonTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "type": {
+          "type": "string",
+          "enum": ["doubt", "error_suggestion"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 1500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"]
+        },
+        "adminReply": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "resolvedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "userName",
+        "lessonId",
+        "lessonOrder",
+        "lessonTitle",
+        "type",
+        "message",
+        "status",
+        "adminReply",
+        "resolvedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User accounts, role assignments, access status, and sequential progress."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII contact document ('info') readable only by owner or admin."
+    },
+    "/users/{userId}/quizResults/{lessonId}": {
+      "schema": { "$ref": "#/entities/QuizResult" },
+      "description": "Per-lesson 10-mark exam score enforcing >= 5 marks pass rule."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authoritative admin privilege records."
+    },
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonMetadata" },
+      "description": "Public curriculum metadata for the 22 Sanskrit lessons."
+    },
+    "/lessonMedia/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonMedia" },
+      "description": "Protected video links and notes gated by approved payment and sequential completion."
+    },
+    "/lessonQuizzes/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonQuiz" },
+      "description": "Admin-created and editable quiz questions for each lesson."
+    },
+    "/lessonMaterials/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonStudyMaterial" },
+      "description": "Admin-editable structured study materials, extra word lists, and practice exercises per lesson."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentSubmission" },
+      "description": "Payment gateway submissions and admin approval audit trail."
+    },
+    "/courseSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/CourseSettings" },
+      "description": "Course pricing, payment gateway details, and initialization flags."
+    },
+    "/lessonFeedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/LessonFeedback" },
+      "description": "Per-lesson student doubts and error suggestions managed by Admin."
+    }
+  }
+}
