@@ -157,7 +157,7 @@ export function LandingCurriculumView({
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-slate-800 to-indigo-950 flex flex-col items-center justify-center p-8 text-center text-white">
                   <BookOpen className="w-10 h-10 text-amber-400 mb-3" />
-                  <p className="font-display text-2xl font-semibold">संस्कृत विद्यापीठ</p>
+                  <p className="font-display text-2xl font-semibold">संस्कृत भाषा</p>
                   <p className="text-sm text-slate-300 mt-1">२२ क्रमिक भिडियो पाठ</p>
                 </div>
               )}

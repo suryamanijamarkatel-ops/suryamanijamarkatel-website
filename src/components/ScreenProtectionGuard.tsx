@@ -172,7 +172,7 @@ export function SecurityWatermark() {
 
   const label = userProfile?.displayName
     ? `${userProfile.displayName} · ${firebaseUser?.uid.slice(0, 8) || 'STUDENT'}`
-    : 'संस्कृत विद्यापीठ · संरक्षित कक्षा';
+    : 'संस्कृत भाषा · संरक्षित कक्षा';
 
   return (
     <div
@@ -187,7 +187,7 @@ export function SecurityWatermark() {
         {label} · NO SCREENSHOT / RECORDING
       </div>
       <div className="flex justify-between text-[11px] font-mono-tabular text-white/80">
-        <span>संस्कृत विद्यापीठ</span>
+        <span>संस्कृत भाषा</span>
         <span>{label}</span>
       </div>
     </div>

@@ -41,7 +41,7 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
               className="w-9 h-9 rounded-md object-contain bg-white shrink-0"
             />
           )}
-          <span>संस्कृत विद्यापीठ</span>
+          <span>संस्कृत भाषा</span>
         </button>
 
         {/* Zone 2: 3–4 clean single-line text nav links */}
