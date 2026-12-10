@@ -4,14 +4,17 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar, type AppView } from './components/Navbar';
 import { LandingCurriculumView } from './components/LandingCurriculumView';
 import { ClassroomView } from './components/ClassroomView';
+import { FreeClassesView } from './components/FreeClassesView';
 import { PaymentGatewayView } from './components/PaymentGatewayView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { ScreenProtectionGuard } from './components/ScreenProtectionGuard';
+import type { FreeClassCategory } from './types/course';
 
 function AppShell() {
   const { authReady, authError, courseSettings } = useAuth();
   const [activeView, setActiveView] = useState<AppView>('curriculum');
   const [selectedLessonOrder, setSelectedLessonOrder] = useState<number>(1);
+  const [selectedFreeCategory, setSelectedFreeCategory] = useState<FreeClassCategory>('stotra');
 
   const handleSelectLesson = (order: number) => {
     setSelectedLessonOrder(order);
@@ -24,10 +27,21 @@ function AppShell() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleSelectFreeCategory = (category: FreeClassCategory) => {
+    setSelectedFreeCategory(category);
+    setActiveView('free-classes');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <ScreenProtectionGuard>
       <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-        <Navbar activeView={activeView} onNavigate={handleNavigate} />
+        <Navbar
+          activeView={activeView}
+          selectedFreeCategory={selectedFreeCategory}
+          onNavigate={handleNavigate}
+          onSelectFreeCategory={handleSelectFreeCategory}
+        />
 
         {authError && (
           <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 pt-4">
@@ -55,6 +69,11 @@ function AppShell() {
               onSelectOrder={setSelectedLessonOrder}
               onNavigate={handleNavigate}
             />
+          ) : activeView === 'free-classes' ? (
+            <FreeClassesView
+              selectedCategory={selectedFreeCategory}
+              onSelectCategory={setSelectedFreeCategory}
+            />
           ) : activeView === 'payment' ? (
             <PaymentGatewayView onNavigate={handleNavigate} />
           ) : (
@@ -67,13 +86,13 @@ function AppShell() {
             <p>
               © {new Date().getFullYear()} संस्कृत भाषा · {courseSettings.teacherName}
             </p>
-            <div className="flex items-center gap-6">
+            <div className="flex flex-wrap items-center gap-6">
               <button
                 type="button"
                 onClick={() => handleNavigate('curriculum')}
                 className="hover:text-slate-900 cursor-pointer"
               >
-                पाठ्यक्रम
+                होम
               </button>
               <button
                 type="button"
@@ -81,6 +100,13 @@ function AppShell() {
                 className="hover:text-slate-900 cursor-pointer"
               >
                 कक्षा कक्ष
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNavigate('free-classes')}
+                className="hover:text-slate-900 cursor-pointer"
+              >
+                निःशुल्क कक्षा
               </button>
               <button
                 type="button"

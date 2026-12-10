@@ -253,6 +253,22 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidFreeClassItem(data) {
+      return data.keys().hasAll([
+        'category', 'title', 'sanskritText', 'meaningNepali', 'videoUrl', 'order', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'category', 'title', 'sanskritText', 'meaningNepali', 'videoUrl', 'order', 'updatedAt'
+      ]) &&
+      data.category in ['stotra', 'vaidik', 'karmakanda', 'grantha', 'nitishloka'] &&
+      data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+      data.sanskritText is string && data.sanskritText.size() <= 5000 &&
+      data.meaningNepali is string && data.meaningNepali.size() <= 4000 &&
+      data.videoUrl is string && data.videoUrl.size() <= 1000 &&
+      data.order is int && data.order >= 1 && data.order <= 200 &&
+      data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // 1. Users (No PII stored here; role & accessStatus strictly guarded)
@@ -614,6 +630,27 @@ service cloud.firestore {
         (existing().status == 'open' || isAdmin());
 
       allow delete: if isValidId(feedbackId) && isAdmin();
+    }
+
+    // 10. Public Free Classes (स्तोत्र संग्रह, वैदिक पाठ, कर्मकाण्ड, ग्रन्थ, नीतिश्लोक)
+    match /freeClasses/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+
+      allow create: if isValidId(itemId) &&
+        (isAdmin() || isInstructor()) &&
+        isValidFreeClassItem(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(itemId) &&
+        (isAdmin() || isInstructor()) &&
+        isValidFreeClassItem(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'category', 'title', 'sanskritText', 'meaningNepali', 'videoUrl', 'order', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(itemId) && isAdmin();
     }
   }
 }

@@ -24,6 +24,8 @@ export const SCHEMA_LIMITS = {
   REMARKS_MAX: 400,
   FEEDBACK_MESSAGE_MAX: 1500,
   FEEDBACK_REPLY_MAX: 1000,
+  FREE_CLASS_SANSKRIT_MAX: 5000,
+  FREE_CLASS_MEANING_MAX: 4000,
 } as const;
 
 export interface UserAccount {
@@ -155,5 +157,23 @@ export interface LessonFeedback {
   adminReply: string;
   resolvedBy: string;
   createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type FreeClassCategory =
+  | 'stotra'
+  | 'vaidik'
+  | 'karmakanda'
+  | 'grantha'
+  | 'nitishloka';
+
+export interface FreeClassItem {
+  id: string;
+  category: FreeClassCategory;
+  title: string;
+  sanskritText: string;
+  meaningNepali: string;
+  videoUrl: string;
+  order: number;
   updatedAt?: Timestamp;
 }

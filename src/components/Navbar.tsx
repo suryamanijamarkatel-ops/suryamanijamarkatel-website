@@ -1,24 +1,35 @@
 import { useState } from 'react';
-import { LogIn, LogOut } from 'lucide-react';
+import { ChevronDown, LogIn, LogOut } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { FREE_CLASS_CATEGORIES } from '../data/sanskritFreeClasses';
+import type { FreeClassCategory } from '../types/course';
 
-export type AppView = 'curriculum' | 'classroom' | 'payment' | 'admin';
+export type AppView = 'curriculum' | 'classroom' | 'free-classes' | 'payment' | 'admin';
 
 interface NavbarProps {
   activeView: AppView;
+  selectedFreeCategory: FreeClassCategory;
   onNavigate: (view: AppView) => void;
+  onSelectFreeCategory: (category: FreeClassCategory) => void;
 }
 
-export function Navbar({ activeView, onNavigate }: NavbarProps) {
+export function Navbar({
+  activeView,
+  selectedFreeCategory,
+  onNavigate,
+  onSelectFreeCategory,
+}: NavbarProps) {
   const { firebaseUser, userProfile, isAdmin, isInstructor, authBusy, signInWithGoogle, signOutUser } =
     useAuth();
   const [logoFailed, setLogoFailed] = useState(false);
+  const [freeMenuOpen, setFreeMenuOpen] = useState(false);
 
   const canManage = isAdmin || isInstructor;
 
   const navItems: { id: AppView; label: string }[] = [
-    { id: 'curriculum', label: 'पाठ्यक्रम' },
+    { id: 'curriculum', label: 'होम' },
     { id: 'classroom', label: 'कक्षा कक्ष' },
+    { id: 'free-classes', label: 'निःशुल्क कक्षा' },
     { id: 'payment', label: 'शुल्क र पहुँच' },
     ...(canManage ? [{ id: 'admin' as AppView, label: 'व्यवस्थापन' }] : []),
   ];
@@ -44,10 +55,75 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
           <span>संस्कृत भाषा</span>
         </button>
 
-        {/* Zone 2: 3–4 clean single-line text nav links */}
+        {/* Zone 2: Clean single-line text nav links with hover submenu on निःशुल्क कक्षा */}
         <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
           {navItems.map((item) => {
             const isActive = activeView === item.id;
+            if (item.id === 'free-classes') {
+              return (
+                <div
+                  key={item.id}
+                  className="relative"
+                  onMouseEnter={() => setFreeMenuOpen(true)}
+                  onMouseLeave={() => setFreeMenuOpen(false)}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onNavigate('free-classes');
+                      setFreeMenuOpen(false);
+                    }}
+                    aria-haspopup="menu"
+                    aria-expanded={freeMenuOpen}
+                    className={`inline-flex items-center gap-1 py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 ${
+                      isActive
+                        ? 'text-indigo-800 border-indigo-800 font-semibold'
+                        : 'border-transparent hover:text-slate-900 hover:border-slate-300'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                        freeMenuOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+
+                  {freeMenuOpen && (
+                    <div className="absolute left-0 top-full pt-2 z-50">
+                      <div
+                        role="menu"
+                        className="w-52 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5"
+                      >
+                        {FREE_CLASS_CATEGORIES.map((sub) => {
+                          const isSubActive =
+                            activeView === 'free-classes' && selectedFreeCategory === sub.id;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                onSelectFreeCategory(sub.id);
+                                setFreeMenuOpen(false);
+                              }}
+                              className={`w-full text-left px-4 py-2 text-sm transition-colors whitespace-nowrap cursor-pointer ${
+                                isSubActive
+                                  ? 'bg-indigo-50 text-indigo-800 font-semibold'
+                                  : 'text-slate-700 hover:bg-slate-50 hover:text-indigo-800'
+                              }`}
+                            >
+                              {sub.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
             return (
               <button
                 key={item.id}
@@ -95,7 +171,7 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
       </div>
 
       {/* Compact mobile navigation row */}
-      <div className="md:hidden border-t border-slate-100 px-4 py-2 flex items-center gap-4 overflow-x-auto">
+      <div className="md:hidden border-t border-slate-100 px-4 py-2 flex items-center gap-3 overflow-x-auto">
         {navItems.map((item) => {
           const isActive = activeView === item.id;
           return (
@@ -112,6 +188,27 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
           );
         })}
       </div>
+
+      {/* Mobile subcategories when निःशुल्क कक्षा is active */}
+      {activeView === 'free-classes' && (
+        <div className="md:hidden border-t border-slate-100 bg-slate-50 px-4 py-1.5 flex items-center gap-2 overflow-x-auto">
+          {FREE_CLASS_CATEGORIES.map((sub) => {
+            const isSubActive = selectedFreeCategory === sub.id;
+            return (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => onSelectFreeCategory(sub.id)}
+                className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 cursor-pointer ${
+                  isSubActive ? 'bg-white text-indigo-800 shadow-sm' : 'text-slate-600'
+                }`}
+              >
+                {sub.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </header>
   );
 }

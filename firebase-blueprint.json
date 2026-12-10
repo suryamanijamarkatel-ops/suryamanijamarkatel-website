@@ -502,6 +502,42 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "FreeClassItem": {
+      "title": "FreeClassItem",
+      "description": "Free Sanskrit learning content grouped under Stotra Sangraha, Vaidik Patha, Karmakanda, Grantha, and Nitishloka.",
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string",
+          "enum": ["stotra", "vaidik", "karmakanda", "grantha", "nitishloka"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "sanskritText": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "meaningNepali": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "order": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["category", "title", "sanskritText", "meaningNepali", "videoUrl", "order", "updatedAt"]
     }
   },
   "firestore": {
@@ -548,6 +584,10 @@
     "/lessonFeedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/LessonFeedback" },
       "description": "Per-lesson student doubts and error suggestions managed by Admin."
+    },
+    "/freeClasses/{itemId}": {
+      "schema": { "$ref": "#/entities/FreeClassItem" },
+      "description": "Public free Sanskrit classes across Stotra, Vaidik Patha, Karmakanda, Grantha, and Nitishloka."
     }
   }
 }
