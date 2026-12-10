@@ -26,6 +26,10 @@ export const SCHEMA_LIMITS = {
   FEEDBACK_REPLY_MAX: 1000,
   FREE_CLASS_SANSKRIT_MAX: 5000,
   FREE_CLASS_MEANING_MAX: 4000,
+  WHATSAPP_MAX: 30,
+  SITE_HEADLINE_MAX: 240,
+  SITE_TEXT_MAX: 1500,
+  SITE_MEDIA_MAX: 200000,
 } as const;
 
 export interface UserAccount {
@@ -175,5 +179,26 @@ export interface FreeClassItem {
   meaningNepali: string;
   videoUrl: string;
   order: number;
+  updatedAt?: Timestamp;
+}
+
+export interface SiteConfig {
+  adminWhatsapp: string;
+  heroEyebrow: string;
+  heroHeadline: string;
+  heroSubtitle: string;
+  teacherTitle: string;
+  teacherHeading: string;
+  teacherBio: string;
+  curriculumHeading: string;
+  curriculumSubheading: string;
+  updatedAt?: Timestamp;
+}
+
+export type SiteMediaId = 'esewa_qr' | 'khalti_qr' | 'bank_qr' | 'teacher_photo';
+
+export interface SiteMedia {
+  id: SiteMediaId;
+  dataUrl: string;
   updatedAt?: Timestamp;
 }

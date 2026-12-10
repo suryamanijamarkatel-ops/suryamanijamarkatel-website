@@ -9,6 +9,7 @@ import {
   Search,
   Settings,
   Shield,
+  Upload,
   Users,
   Video,
   XCircle,
@@ -27,6 +28,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { INITIAL_LESSON_MEDIA } from '../data/sanskritCurriculum';
 import { clampText, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { compressImageFileToDataUrl } from '../lib/imageUpload';
 import { QuizBuilderModal } from './QuizBuilderModal';
 import { StudyMaterialEditorModal } from './StudyMaterialEditorModal';
 import {
@@ -35,6 +37,7 @@ import {
   type LessonFeedback,
   type LessonMetadata,
   type PaymentSubmission,
+  type SiteMediaId,
   type UserAccount,
   type UserRole,
 } from '../types/course';
@@ -48,7 +51,11 @@ export function AdminDashboardView() {
     isInstructor,
     lessons,
     courseSettings,
+    siteConfig,
+    siteMedia,
     reloadCurriculum,
+    saveSiteConfig,
+    saveSiteMedia,
   } = useAuth();
 
   const [activeTab, setActiveTab] = useState<AdminTab>(isAdmin ? 'payments' : 'users');
@@ -87,6 +94,16 @@ export function AdminDashboardView() {
   const [esewaId, setEsewaId] = useState(courseSettings.esewaId);
   const [khaltiId, setKhaltiId] = useState(courseSettings.khaltiId);
   const [bankAccount, setBankAccount] = useState(courseSettings.bankAccount);
+  const [adminWhatsapp, setAdminWhatsapp] = useState(siteConfig.adminWhatsapp);
+  const [heroEyebrow, setHeroEyebrow] = useState(siteConfig.heroEyebrow);
+  const [heroHeadline, setHeroHeadline] = useState(siteConfig.heroHeadline);
+  const [heroSubtitle, setHeroSubtitle] = useState(siteConfig.heroSubtitle);
+  const [teacherTitle, setTeacherTitle] = useState(siteConfig.teacherTitle);
+  const [teacherHeading, setTeacherHeading] = useState(siteConfig.teacherHeading);
+  const [teacherBio, setTeacherBio] = useState(siteConfig.teacherBio);
+  const [curriculumHeading, setCurriculumHeading] = useState(siteConfig.curriculumHeading);
+  const [curriculumSubheading, setCurriculumSubheading] = useState(siteConfig.curriculumSubheading);
+  const [uploadingMediaId, setUploadingMediaId] = useState<SiteMediaId | null>(null);
   const [savingSettings, setSavingSettings] = useState(false);
 
   useEffect(() => {
@@ -98,6 +115,18 @@ export function AdminDashboardView() {
     setKhaltiId(courseSettings.khaltiId);
     setBankAccount(courseSettings.bankAccount);
   }, [courseSettings]);
+
+  useEffect(() => {
+    setAdminWhatsapp(siteConfig.adminWhatsapp);
+    setHeroEyebrow(siteConfig.heroEyebrow);
+    setHeroHeadline(siteConfig.heroHeadline);
+    setHeroSubtitle(siteConfig.heroSubtitle);
+    setTeacherTitle(siteConfig.teacherTitle);
+    setTeacherHeading(siteConfig.teacherHeading);
+    setTeacherBio(siteConfig.teacherBio);
+    setCurriculumHeading(siteConfig.curriculumHeading);
+    setCurriculumSubheading(siteConfig.curriculumSubheading);
+  }, [siteConfig]);
 
   const loadDashboardData = useCallback(async () => {
     if (!isAdmin && !isInstructor) return;
@@ -341,12 +370,44 @@ export function AdminDashboardView() {
         seeded: true,
         updatedAt: serverTimestamp(),
       });
-      setFeedback('पाठ्यक्रम शुल्क र गेटवे सेटिङ सुरक्षित गरियो।');
+      await saveSiteConfig({
+        adminWhatsapp,
+        heroEyebrow,
+        heroHeadline,
+        heroSubtitle,
+        teacherTitle,
+        teacherHeading,
+        teacherBio,
+        curriculumHeading,
+        curriculumSubheading,
+      });
+      setFeedback('शुल्क, WhatsApp, QR तथा वेबसाइटका सम्पूर्ण टेक्स्ट सेटिङ सुरक्षित गरियो।');
       await reloadCurriculum();
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, 'courseSettings/main');
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleAdminMediaUpload = async (
+    mediaId: SiteMediaId,
+    label: string,
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !isAdmin) return;
+    setUploadingMediaId(mediaId);
+    setFeedback(null);
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 480);
+      await saveSiteMedia(mediaId, dataUrl);
+      setFeedback(`${label} सफलतापूर्वक अपलोड गरी वेबसाइटमा राखियो।`);
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : `${label} अपलोड हुन सकेन।`);
+    } finally {
+      setUploadingMediaId(null);
     }
   };
 
@@ -956,111 +1017,300 @@ export function AdminDashboardView() {
         </div>
       )}
 
-      {/* TAB 5: Course Settings */}
+      {/* TAB 5: Course & Website Settings */}
       {activeTab === 'settings' && isAdmin && (
-        <form
-          onSubmit={(e) => void handleSaveSettings(e)}
-          className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 max-w-3xl space-y-5"
-        >
-          <h2 className="text-lg font-semibold text-slate-900">
-            पाठ्यक्रम शुल्क र पेमेन्ट गेटवे सेटिङ
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                कोर्सको शीर्षक
-              </label>
-              <input
-                type="text"
-                required
-                value={courseTitle}
-                onChange={(e) => setCourseTitle(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                प्रशिक्षकको नाम
-              </label>
-              <input
-                type="text"
-                required
-                value={teacherName}
-                onChange={(e) => setTeacherName(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                शुल्क (NPR)
-              </label>
-              <input
-                type="number"
-                min={0}
-                required
-                value={feeNpr}
-                onChange={(e) => setFeeNpr(Number(e.target.value))}
-                className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                शुल्क (USD)
-              </label>
-              <input
-                type="number"
-                min={0}
-                required
-                value={feeUsd}
-                onChange={(e) => setFeeUsd(Number(e.target.value))}
-                className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                eSewa ID / फोन
-              </label>
-              <input
-                type="text"
-                value={esewaId}
-                onChange={(e) => setEsewaId(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                Khalti ID / फोन
-              </label>
-              <input
-                type="text"
-                value={khaltiId}
-                onChange={(e) => setKhaltiId(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">
-              बैंक खाता विवरण
-            </label>
-            <input
-              type="text"
-              value={bankAccount}
-              onChange={(e) => setBankAccount(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
-            />
-          </div>
-
-          <button
-            type="submit"
-            disabled={savingSettings}
-            className="px-6 py-2.5 text-sm font-medium text-white bg-indigo-800 hover:bg-indigo-900 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+        <div className="space-y-6 max-w-4xl">
+          <form
+            onSubmit={(e) => void handleSaveSettings(e)}
+            className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6"
           >
-            {savingSettings ? 'सुरक्षित गरिँदैछ...' : 'सेटिङ सुरक्षित गर्नुहोस्'}
-          </button>
-        </form>
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">
+                पाठ्यक्रम शुल्क, WhatsApp र पेमेन्ट गेटवे सेटिङ
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                यहाँ गरिएको परिवर्तन सबै विद्यार्थीको वेबसाइटमा तुरुन्त देखिनेछ।
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  कोर्सको शीर्षक
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={courseTitle}
+                  onChange={(e) => setCourseTitle(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  प्रशिक्षकको नाम
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={teacherName}
+                  onChange={(e) => setTeacherName(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  शुल्क (NPR)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  value={feeNpr}
+                  onChange={(e) => setFeeNpr(Number(e.target.value))}
+                  className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  शुल्क (USD)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  value={feeUsd}
+                  onChange={(e) => setFeeUsd(Number(e.target.value))}
+                  className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  eSewa ID / फोन
+                </label>
+                <input
+                  type="text"
+                  value={esewaId}
+                  onChange={(e) => setEsewaId(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Khalti ID / फोन
+                </label>
+                <input
+                  type="text"
+                  value={khaltiId}
+                  onChange={(e) => setKhaltiId(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  एडमिन WhatsApp नम्बर (देश कोड सहित — जस्तै: 97798XXXXXXXX)
+                </label>
+                <input
+                  type="text"
+                  maxLength={SCHEMA_LIMITS.WHATSAPP_MAX}
+                  value={adminWhatsapp}
+                  onChange={(e) => setAdminWhatsapp(e.target.value)}
+                  placeholder="9779845235126"
+                  className="w-full px-3.5 py-2 text-sm font-mono-tabular border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  बैंक खाता विवरण
+                </label>
+                <input
+                  type="text"
+                  value={bankAccount}
+                  onChange={(e) => setBankAccount(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+            </div>
+
+            <div className="border-t border-slate-200 pt-5 space-y-4">
+              <h3 className="text-base font-semibold text-slate-900">
+                वेबसाइटका टेक्स्ट र प्रशिक्षक परिचय सम्पादन
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    माथिल्लो सानो शीर्षक (Hero Eyebrow)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                    value={heroEyebrow}
+                    onChange={(e) => setHeroEyebrow(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    प्रशिक्षक पद / उपशीर्षक
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                    value={teacherTitle}
+                    onChange={(e) => setTeacherTitle(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    मुख्य ब्यानर शीर्षक (Hero Headline)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                    value={heroHeadline}
+                    onChange={(e) => setHeroHeadline(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    मुख्य ब्यानर विवरण (Hero Subtitle)
+                  </label>
+                  <textarea
+                    rows={2}
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_TEXT_MAX}
+                    value={heroSubtitle}
+                    onChange={(e) => setHeroSubtitle(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    प्रशिक्षक परिचय शीर्षक
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                    value={teacherHeading}
+                    onChange={(e) => setTeacherHeading(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    प्रशिक्षक परिचय विवरण
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_TEXT_MAX}
+                    value={teacherBio}
+                    onChange={(e) => setTeacherBio(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    पाठ्यक्रम खण्ड शीर्षक
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                    value={curriculumHeading}
+                    onChange={(e) => setCurriculumHeading(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    पाठ्यक्रम खण्ड उपशीर्षक
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                    value={curriculumSubheading}
+                    onChange={(e) => setCurriculumSubheading(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingSettings}
+              className="px-6 py-2.5 text-sm font-medium text-white bg-indigo-800 hover:bg-indigo-900 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {savingSettings ? 'सुरक्षित गरिँदैछ...' : 'सबै सेटिङ सुरक्षित गर्नुहोस्'}
+            </button>
+          </form>
+
+          {/* QR & Teacher Photo Upload Cards */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-4">
+            <div>
+              <h3 className="text-base font-semibold text-slate-900">
+                पेमेन्ट QR कोड र प्रशिक्षक फोटो अपलोड
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                यहाँ अपलोड गरिएका QR कोड विद्यार्थीले शुल्क तिर्ने पृष्ठमा सिधै स्क्यान गर्न पाउनेछन्।
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {(
+                [
+                  { id: 'esewa_qr', label: 'eSewa QR कोड' },
+                  { id: 'khalti_qr', label: 'Khalti QR कोड' },
+                  { id: 'bank_qr', label: 'बैंक / ConnectIPS QR' },
+                  { id: 'teacher_photo', label: 'प्रशिक्षकको फोटो' },
+                ] as { id: SiteMediaId; label: string }[]
+              ).map((item) => {
+                const imgUrl = siteMedia[item.id];
+                const isBusy = uploadingMediaId === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className="border border-slate-200 rounded-xl p-4 flex flex-col items-center gap-3 bg-slate-50"
+                  >
+                    <p className="text-xs font-semibold text-slate-900 text-center">{item.label}</p>
+                    <div className="w-28 h-28 rounded-lg border border-slate-200 bg-white overflow-hidden flex items-center justify-center">
+                      {imgUrl ? (
+                        <img
+                          src={imgUrl}
+                          alt={item.label}
+                          className="w-full h-full object-contain p-1"
+                        />
+                      ) : (
+                        <span className="text-[11px] text-slate-400 text-center px-2">
+                          फोटो राखिएको छैन
+                        </span>
+                      )}
+                    </div>
+                    <label className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-800 bg-white border border-indigo-200 hover:bg-indigo-50 rounded-lg cursor-pointer transition-colors">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{isBusy ? 'अपलोड हुँदै...' : imgUrl ? 'परिवर्तन गर्नुहोस्' : 'अपलोड गर्नुहोस्'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={isBusy}
+                        onChange={(e) => void handleAdminMediaUpload(item.id, item.label, e)}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Lesson Editor Modal */}

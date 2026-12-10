@@ -10,10 +10,12 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   writeBatch,
 } from 'firebase/firestore';
 import {
   DEFAULT_COURSE_SETTINGS,
+  DEFAULT_SITE_CONFIG,
   INITIAL_LESSON_METADATA,
   SANSKRIT_22_LESSONS,
 } from '../data/sanskritCurriculum';
@@ -30,6 +32,9 @@ import {
   SCHEMA_LIMITS,
   type CourseSettings,
   type LessonMetadata,
+  type SiteConfig,
+  type SiteMedia,
+  type SiteMediaId,
   type UserAccount,
   type UserPrivateInfo,
 } from '../types/course';
@@ -41,6 +46,8 @@ interface AuthContextValue {
   privateInfo: UserPrivateInfo | null;
   lessons: LessonMetadata[];
   courseSettings: CourseSettings;
+  siteConfig: SiteConfig;
+  siteMedia: Partial<Record<SiteMediaId, string>>;
   isAdmin: boolean;
   isInstructor: boolean;
   hasCourseAccess: boolean;
@@ -49,6 +56,8 @@ interface AuthContextValue {
   signInWithGoogle: () => Promise<void>;
   signOutUser: () => Promise<void>;
   reloadCurriculum: () => Promise<void>;
+  saveSiteConfig: (next: Omit<SiteConfig, 'updatedAt'>) => Promise<void>;
+  saveSiteMedia: (mediaId: SiteMediaId, dataUrl: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -60,6 +69,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [privateInfo, setPrivateInfo] = useState<UserPrivateInfo | null>(null);
   const [lessons, setLessons] = useState<LessonMetadata[]>(INITIAL_LESSON_METADATA);
   const [courseSettings, setCourseSettings] = useState<CourseSettings>(DEFAULT_COURSE_SETTINGS);
+  const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
+  const [siteMedia, setSiteMedia] = useState<Partial<Record<SiteMediaId, string>>>({});
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -71,6 +82,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const settingsSnap = await getDoc(doc(db, 'courseSettings', 'main'));
       if (settingsSnap.exists()) {
         setCourseSettings(settingsSnap.data() as CourseSettings);
+      }
+      const siteCfgSnap = await getDoc(doc(db, 'siteConfig', 'main'));
+      if (siteCfgSnap.exists()) {
+        setSiteConfig({ ...DEFAULT_SITE_CONFIG, ...(siteCfgSnap.data() as SiteConfig) });
+      }
+      const mediaSnap = await getDocs(query(collection(db, 'siteMedia'), limit(10)));
+      if (!mediaSnap.empty) {
+        const map: Partial<Record<SiteMediaId, string>> = {};
+        for (const d of mediaSnap.docs) {
+          const data = d.data() as Omit<SiteMedia, 'id'>;
+          if (typeof data.dataUrl === 'string' && data.dataUrl.length > 0) {
+            map[d.id as SiteMediaId] = data.dataUrl;
+          }
+        }
+        setSiteMedia(map);
       }
       const lessonsQuery = query(
         collection(db, 'lessons'),
@@ -292,6 +318,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const saveSiteConfig = useCallback(async (next: Omit<SiteConfig, 'updatedAt'>) => {
+    const cleanPayload = {
+      adminWhatsapp: clampText(next.adminWhatsapp, SCHEMA_LIMITS.WHATSAPP_MAX),
+      heroEyebrow: clampText(next.heroEyebrow, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
+      heroHeadline: clampText(next.heroHeadline, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
+      heroSubtitle: clampText(next.heroSubtitle, SCHEMA_LIMITS.SITE_TEXT_MAX),
+      teacherTitle: clampText(next.teacherTitle, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
+      teacherHeading: clampText(next.teacherHeading, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
+      teacherBio: clampText(next.teacherBio, SCHEMA_LIMITS.SITE_TEXT_MAX),
+      curriculumHeading: clampText(next.curriculumHeading, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
+      curriculumSubheading: clampText(next.curriculumSubheading, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
+      updatedAt: serverTimestamp(),
+    };
+    try {
+      await setDoc(doc(db, 'siteConfig', 'main'), cleanPayload);
+      setSiteConfig(cleanPayload as unknown as SiteConfig);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'siteConfig/main');
+    }
+  }, []);
+
+  const saveSiteMedia = useCallback(async (mediaId: SiteMediaId, dataUrl: string) => {
+    const cleanUrl = dataUrl.trim().slice(0, SCHEMA_LIMITS.SITE_MEDIA_MAX);
+    try {
+      await setDoc(doc(db, 'siteMedia', mediaId), {
+        dataUrl: cleanUrl,
+        updatedAt: serverTimestamp(),
+      });
+      setSiteMedia((prev) => ({ ...prev, [mediaId]: cleanUrl }));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `siteMedia/${mediaId}`);
+    }
+  }, []);
+
   const isAdmin =
     Boolean(firebaseUser?.emailVerified && firebaseUser.email === BOOTSTRAPPED_ADMIN_EMAIL) ||
     userProfile?.role === 'admin';
@@ -307,6 +367,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         privateInfo,
         lessons,
         courseSettings,
+        siteConfig,
+        siteMedia,
         isAdmin,
         isInstructor,
         hasCourseAccess,
@@ -315,6 +377,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithGoogle,
         signOutUser,
         reloadCurriculum,
+        saveSiteConfig,
+        saveSiteMedia,
       }}
     >
       {children}

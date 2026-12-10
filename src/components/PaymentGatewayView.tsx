@@ -4,8 +4,11 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  MessageCircle,
+  QrCode,
   ShieldCheck,
   Smartphone,
+  Upload,
   Wallet,
   XCircle,
 } from 'lucide-react';
@@ -21,10 +24,12 @@ import {
 } from 'firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
 import { clampText, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { compressImageFileToDataUrl } from '../lib/imageUpload';
 import {
   SCHEMA_LIMITS,
   type PaymentGateway,
   type PaymentSubmission,
+  type SiteMediaId,
 } from '../types/course';
 import type { AppView } from './Navbar';
 
@@ -44,15 +49,70 @@ const GATEWAYS: {
   { id: 'card', name: 'अन्तर्राष्ट्रिय कार्ड (Visa/Master)', subtitle: 'विदेशबाट अध्ययन गर्ने विद्यार्थीका लागि', icon: CreditCard },
 ];
 
+function getQrMediaId(gateway: PaymentGateway): SiteMediaId | null {
+  if (gateway === 'esewa') return 'esewa_qr';
+  if (gateway === 'khalti') return 'khalti_qr';
+  if (gateway === 'connectips') return 'bank_qr';
+  return null;
+}
+
+function formatWhatsappDigits(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '9779845235126';
+  if (digits.length === 10 && digits.startsWith('9')) return `977${digits}`;
+  return digits;
+}
+
+function buildWhatsappVerificationUrl(
+  adminWhatsapp: string,
+  details: {
+    userName: string;
+    payerEmail: string;
+    payerPhone: string;
+    gateway: PaymentGateway;
+    amountNpr: number;
+    transactionRef: string;
+    remarks: string;
+  },
+): string {
+  const phone = formatWhatsappDigits(adminWhatsapp);
+  const gatewayLabel =
+    details.gateway === 'esewa'
+      ? 'eSewa'
+      : details.gateway === 'khalti'
+        ? 'Khalti'
+        : details.gateway === 'connectips'
+          ? 'ConnectIPS / Bank QR'
+          : 'International Card';
+
+  const lines = [
+    'नमस्कार गुरु/एडमिन!',
+    'मैले संस्कृत भाषा अनलाइन कक्षाको शुल्क भुक्तानी गरेको छु। कृपया मेरो विवरण WhatsApp मार्फत प्रमाणिकरण गरिदिनुहोस्:',
+    '',
+    `नाम: ${details.userName}`,
+    `इमेल: ${details.payerEmail}`,
+    `फोन: ${details.payerPhone}`,
+    `भुक्तानी माध्यम: ${gatewayLabel}`,
+    `रकम: NPR ${details.amountNpr.toLocaleString('en-US')}`,
+    `Transaction Code: ${details.transactionRef}`,
+    ...(details.remarks ? [`कैफियत: ${details.remarks}`] : []),
+  ];
+  return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
 export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
   const {
     firebaseUser,
     userProfile,
     privateInfo,
     courseSettings,
+    siteConfig,
+    siteMedia,
+    isAdmin,
     hasCourseAccess,
     signInWithGoogle,
     authBusy,
+    saveSiteMedia,
   } = useAuth();
 
   const [selectedGateway, setSelectedGateway] = useState<PaymentGateway>('esewa');
@@ -61,7 +121,10 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
   const [remarks, setRemarks] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null);
+  const [lastWhatsappUrl, setLastWhatsappUrl] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [uploadingQr, setUploadingQr] = useState(false);
+  const [qrStatusMsg, setQrStatusMsg] = useState<string | null>(null);
 
   const [myPayments, setMyPayments] = useState<PaymentSubmission[]>([]);
   const [loadingPayments, setLoadingPayments] = useState(false);
@@ -107,19 +170,19 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
         return {
           title: 'eSewa ID / फोन नम्बर',
           value: courseSettings.esewaId,
-          note: `रु. ${courseSettings.feeNpr.toLocaleString('en-US')} eSewa मार्फत पठाई प्राप्त Transaction Code तल भर्नुहोस्।`,
+          note: `रु. ${courseSettings.feeNpr.toLocaleString('en-US')} eSewa QR स्क्यान गरी वा ID मा पठाएर प्राप्त Transaction Code तल भर्नुहोस्।`,
         };
       case 'khalti':
         return {
           title: 'Khalti ID / फोन नम्बर',
           value: courseSettings.khaltiId,
-          note: `रु. ${courseSettings.feeNpr.toLocaleString('en-US')} Khalti बाट पठाई प्राप्त Reference ID तल राख्नुहोस्।`,
+          note: `रु. ${courseSettings.feeNpr.toLocaleString('en-US')} Khalti QR स्क्यान गरी वा ID मा पठाएर प्राप्त Reference ID तल राख्नुहोस्।`,
         };
       case 'connectips':
         return {
           title: 'बैंक खाता विवरण',
           value: courseSettings.bankAccount,
-          note: 'बैंक ट्रान्सफर वा ConnectIPS गरेपछि भौचर/Reference नम्बर तल पठाउनुहोस्।',
+          note: 'बैंक QR स्क्यान वा ConnectIPS बाट रकम पठाएपछि भौचर/Reference कोड तल पठाउनुहोस्।',
         };
       case 'card':
         return {
@@ -130,10 +193,25 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
     }
   }, [selectedGateway, courseSettings]);
 
-  const handleGenerateDemoRef = () => {
-    const prefix = selectedGateway.toUpperCase().slice(0, 3);
-    const code = `${prefix}-${Math.floor(100000 + Math.random() * 900000)}`;
-    setTransactionRef(code);
+  const activeQrId = getQrMediaId(selectedGateway);
+  const activeQrDataUrl = activeQrId ? siteMedia[activeQrId] : undefined;
+
+  const handleUploadQrFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !activeQrId || !isAdmin) return;
+    setUploadingQr(true);
+    setQrStatusMsg(null);
+    setSubmitError(null);
+    try {
+      const compressed = await compressImageFileToDataUrl(file, 460);
+      await saveSiteMedia(activeQrId, compressed);
+      setQrStatusMsg('QR कोड सफलतापूर्वक अपलोड र सुरक्षित गरियो। अब सबै विद्यार्थीले यो QR देख्नेछन्।');
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'QR अपलोड गर्न समस्या भयो।');
+    } finally {
+      setUploadingQr(false);
+    }
   };
 
   const handleSubmitPayment = async (e: React.FormEvent) => {
@@ -141,17 +219,23 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
     if (!firebaseUser || !userProfile) return;
     setSubmitError(null);
     setSubmitSuccess(null);
+    setLastWhatsappUrl(null);
 
     const cleanPhone = clampText(payerPhone, SCHEMA_LIMITS.PHONE_MAX);
     const cleanRef = clampText(transactionRef, SCHEMA_LIMITS.TRANSACTION_REF_MAX);
     const cleanRemarks = clampText(remarks, SCHEMA_LIMITS.REMARKS_MAX);
+    const payerEmail = clampText(
+      firebaseUser.email || privateInfo?.email || 'student@sanskrit.edu',
+      SCHEMA_LIMITS.EMAIL_MAX,
+    );
+    const cleanUserName = clampText(userProfile.displayName, SCHEMA_LIMITS.DISPLAY_NAME_MAX);
 
     if (cleanPhone.length < 5) {
       setSubmitError('कृपया कम्तीमा ५ अङ्कको सम्पर्क फोन नम्बर प्रविष्ट गर्नुहोस्।');
       return;
     }
     if (cleanRef.length < 3) {
-      setSubmitError('कृपया मान्य Transaction / Reference ID प्रविष्ट गर्नुहोस्।');
+      setSubmitError('कृपया मान्य Transaction / Reference Code प्रविष्ट गर्नुहोस्।');
       return;
     }
 
@@ -163,8 +247,8 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
       const batch = writeBatch(db);
       batch.set(doc(db, 'payments', paymentId), {
         userId: firebaseUser.uid,
-        userName: clampText(userProfile.displayName, SCHEMA_LIMITS.DISPLAY_NAME_MAX),
-        payerEmail: clampText(firebaseUser.email || privateInfo?.email || 'student@sanskrit.edu', SCHEMA_LIMITS.EMAIL_MAX),
+        userName: cleanUserName,
+        payerEmail,
         payerPhone: cleanPhone,
         gateway: selectedGateway,
         transactionRef: cleanRef,
@@ -185,16 +269,28 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
       }
 
       batch.update(doc(db, 'users', firebaseUser.uid, 'private', 'info'), {
-        email: clampText(firebaseUser.email || privateInfo?.email || 'student@sanskrit.edu', SCHEMA_LIMITS.EMAIL_MAX),
+        email: payerEmail,
         phone: cleanPhone,
         updatedAt: serverTimestamp(),
       });
 
       await batch.commit();
+
+      const whatsappUrl = buildWhatsappVerificationUrl(siteConfig.adminWhatsapp, {
+        userName: cleanUserName,
+        payerEmail,
+        payerPhone: cleanPhone,
+        gateway: selectedGateway,
+        amountNpr: courseSettings.feeNpr,
+        transactionRef: cleanRef,
+        remarks: cleanRemarks,
+      });
+
+      setLastWhatsappUrl(whatsappUrl);
       setTransactionRef('');
       setRemarks('');
       setSubmitSuccess(
-        'तपाईंको पेमेन्ट विवरण सफलतापूर्वक पठाइयो! एडमिन (गुरु) बाट स्वीकृति प्राप्त हुनासाथ सबै २२ भिडियो खुल्नेछन्।',
+        'तपाईंको पेमेन्ट विवरण वेबसाइटमा सुरक्षित गरियो! अब तलको बटन थिचेर WhatsApp मार्फत एडमिनलाई तत्काल प्रमाणिकरण म्यासेज पठाउनुहोस्।',
       );
       await loadMyPayments(firebaseUser.uid);
     } catch (error) {
@@ -210,13 +306,13 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
       <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2 max-w-2xl">
           <p className="text-xs font-medium text-indigo-800">
-            अनलाइन पेमेन्ट गेटवे र एडमिन प्रमाणिकरण प्रणाली
+            अनलाइन पेमेन्ट गेटवे, QR र WhatsApp प्रमाणिकरण प्रणाली
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900">
             कोर्स शुल्क भुक्तानी तथा पहुँच अनुमति
           </h1>
           <p className="text-sm text-slate-600 leading-relaxed">
-            पेमेन्ट पठाएपछि एडमिनले विवरण रूजु गरी Access स्वीकृत गरेपछि मात्र २२ वटै क्रमबद्ध भिडियो पाठ खुल्नेछन्।
+            eSewa, Khalti वा बैंक QR स्क्यान गरी शुल्क पठाउनुहोस् र कोड भरेर पठाएपछि एडमिनले WhatsApp वा ड्यासबोर्डबाट रूजु गरी २२ वटै भिडियो खुला गरिदिनुहुनेछ।
           </p>
         </div>
 
@@ -273,7 +369,7 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left: Gateway Checkout Form */}
+          {/* Left: Gateway Checkout Form + QR Scanner */}
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
             <div>
               <h2 className="text-lg font-semibold text-slate-900">
@@ -292,7 +388,10 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
                   <button
                     key={gw.id}
                     type="button"
-                    onClick={() => setSelectedGateway(gw.id)}
+                    onClick={() => {
+                      setSelectedGateway(gw.id);
+                      setQrStatusMsg(null);
+                    }}
                     className={`p-4 text-left rounded-xl border transition-colors cursor-pointer flex items-start gap-3 ${
                       active
                         ? 'border-indigo-700 bg-indigo-50/70'
@@ -313,13 +412,61 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
               })}
             </div>
 
-            {/* Recipient Instructions */}
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 space-y-1.5">
-              <p className="text-xs font-medium text-slate-500">{gatewayInstruction.title}</p>
-              <p className="text-base font-semibold font-mono-tabular text-slate-900 select-all">
-                {gatewayInstruction.value}
-              </p>
-              <p className="text-xs text-slate-600 pt-1">{gatewayInstruction.note}</p>
+            {/* Recipient Instructions + QR Display / Admin Upload */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+              <div className="space-y-1.5 flex-1">
+                <p className="text-xs font-medium text-slate-500">{gatewayInstruction.title}</p>
+                <p className="text-base font-semibold font-mono-tabular text-slate-900 select-all">
+                  {gatewayInstruction.value}
+                </p>
+                <p className="text-xs text-slate-600 pt-1 leading-relaxed">
+                  {gatewayInstruction.note}
+                </p>
+                {qrStatusMsg && (
+                  <p className="text-xs text-emerald-700 font-medium pt-1">{qrStatusMsg}</p>
+                )}
+              </div>
+
+              {activeQrId && (
+                <div className="flex flex-col items-center gap-2 shrink-0">
+                  {activeQrDataUrl ? (
+                    <div className="w-36 h-36 bg-white border border-slate-200 rounded-xl p-1.5 flex items-center justify-center overflow-hidden">
+                      <img
+                        src={activeQrDataUrl}
+                        alt={`${selectedGateway} QR कोड`}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                  ) : (
+                    <div className="w-36 h-36 bg-white border border-dashed border-slate-300 rounded-xl flex flex-col items-center justify-center p-3 text-center text-slate-400">
+                      <QrCode className="w-8 h-8 mb-1.5" />
+                      <span className="text-[11px] leading-snug">
+                        QR कोड राखिएको छैन
+                      </span>
+                    </div>
+                  )}
+
+                  {activeQrDataUrl && (
+                    <span className="text-[11px] text-slate-500">
+                      QR स्क्यान गरी भुक्तानी गर्नुहोस्
+                    </span>
+                  )}
+
+                  {isAdmin && (
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-800 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors cursor-pointer whitespace-nowrap">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{uploadingQr ? 'अपलोड हुँदै...' : 'QR अपलोड / परिवर्तन'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={uploadingQr}
+                        onChange={(e) => void handleUploadQrFile(e)}
+                        className="hidden"
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Payment Verification Submission Form */}
@@ -345,25 +492,16 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-medium text-slate-700">
-                      Transaction / Reference ID *
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleGenerateDemoRef}
-                      className="text-xs text-indigo-700 hover:underline cursor-pointer"
-                    >
-                      नमूना कोड राख्नुहोस्
-                    </button>
-                  </div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                    Transaction / Reference Code *
+                  </label>
                   <input
                     type="text"
                     required
                     maxLength={SCHEMA_LIMITS.TRANSACTION_REF_MAX}
                     value={transactionRef}
                     onChange={(e) => setTransactionRef(e.target.value)}
-                    placeholder="जस्तै: ESW-849201"
+                    placeholder="कोड राख्नुहोस्"
                     className="w-full px-3.5 py-2.5 text-sm font-mono-tabular bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-700"
                   />
                 </div>
@@ -389,9 +527,20 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
                 </p>
               )}
               {submitSuccess && (
-                <p className="text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2.5">
-                  {submitSuccess}
-                </p>
+                <div className="text-sm text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl p-4 space-y-3">
+                  <p>{submitSuccess}</p>
+                  {lastWhatsappUrl && (
+                    <a
+                      href={lastWhatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      <MessageCircle className="w-4 h-4 shrink-0" />
+                      <span>WhatsApp मार्फत प्रमाणिकरणको लागि म्यासेज पठाउनुहोस्</span>
+                    </a>
+                  )}
+                </div>
               )}
 
               <button
@@ -411,7 +560,7 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
                 मेरा भुक्तानी अभिलेखहरू
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                एडमिन स्वीकृति पछि स्थिति स्वीकृत (Approved) मा बदलिन्छ
+                विवरण वेबसाइटमा सुरक्षित रहन्छ र एडमिन स्वीकृति पछि स्वीकृत (Approved) मा बदलिन्छ
               </p>
             </div>
 
@@ -423,41 +572,68 @@ export function PaymentGatewayView({ onNavigate }: PaymentGatewayViewProps) {
               </div>
             ) : (
               <div className="divide-y divide-slate-200">
-                {myPayments.map((pay) => (
-                  <div key={pay.id} className="p-5 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-tabular text-sm font-semibold text-slate-900">
-                        {pay.transactionRef}
-                      </span>
-                      {pay.status === 'approved' ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          स्वीकृत (Approved)
+                {myPayments.map((pay) => {
+                  const itemWhatsappUrl = buildWhatsappVerificationUrl(
+                    siteConfig.adminWhatsapp,
+                    {
+                      userName: pay.userName,
+                      payerEmail: pay.payerEmail,
+                      payerPhone: pay.payerPhone,
+                      gateway: pay.gateway,
+                      amountNpr: pay.amountNpr,
+                      transactionRef: pay.transactionRef,
+                      remarks: pay.remarks,
+                    },
+                  );
+                  return (
+                    <div key={pay.id} className="p-5 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-tabular text-sm font-semibold text-slate-900">
+                          {pay.transactionRef}
                         </span>
-                      ) : pay.status === 'rejected' ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-red-700">
-                          <XCircle className="w-3.5 h-3.5" />
-                          अस्वीकृत (Rejected)
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
-                          <Clock className="w-3.5 h-3.5" />
-                          प्रमाणीकरण बाँकी
-                        </span>
+                        {pay.status === 'approved' ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            स्वीकृत (Approved)
+                          </span>
+                        ) : pay.status === 'rejected' ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-red-700">
+                            <XCircle className="w-3.5 h-3.5" />
+                            अस्वीकृत (Rejected)
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
+                            <Clock className="w-3.5 h-3.5" />
+                            प्रमाणीकरण बाँकी
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-slate-500 flex items-center gap-2 tabular-nums">
+                        <span className="uppercase">{pay.gateway}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>NPR {pay.amountNpr.toLocaleString('en-US')}</span>
+                      </div>
+                      {pay.status === 'pending' && (
+                        <div>
+                          <a
+                            href={itemWhatsappUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 hover:underline"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>WhatsApp बाट एडमिनलाई पठाउनुहोस्</span>
+                          </a>
+                        </div>
+                      )}
+                      {pay.reviewNote && (
+                        <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded p-2">
+                          एडमिन टिप्पणी: {pay.reviewNote}
+                        </p>
                       )}
                     </div>
-                    <div className="text-xs text-slate-500 flex items-center gap-2 tabular-nums">
-                      <span className="uppercase">{pay.gateway}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>NPR {pay.amountNpr.toLocaleString('en-US')}</span>
-                    </div>
-                    {pay.reviewNote && (
-                      <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded p-2">
-                        एडमिन टिप्पणी: {pay.reviewNote}
-                      </p>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

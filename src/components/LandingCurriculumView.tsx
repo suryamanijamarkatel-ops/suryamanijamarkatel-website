@@ -1,16 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  Camera,
   CheckCircle2,
   Clock,
+  Edit3,
   Lock,
   Play,
+  Save,
   Search,
   Unlock,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import type { LessonMetadata } from '../types/course';
+import { compressImageFileToDataUrl } from '../lib/imageUpload';
+import { SCHEMA_LIMITS, type LessonMetadata } from '../types/course';
 import type { AppView } from './Navbar';
 
 interface LandingCurriculumViewProps {
@@ -27,15 +32,97 @@ export function LandingCurriculumView({
     userProfile,
     lessons,
     courseSettings,
+    siteConfig,
+    siteMedia,
+    isAdmin,
     hasCourseAccess,
     signInWithGoogle,
     authBusy,
+    saveSiteConfig,
+    saveSiteMedia,
   } = useAuth();
 
   const [selectedModule, setSelectedModule] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [avatarImgFailed, setAvatarImgFailed] = useState(false);
+
+  // Admin inline teacher photo upload
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoMsg, setPhotoMsg] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+
+  // Admin inline website text editor
+  const [editingTexts, setEditingTexts] = useState(false);
+  const [savingTexts, setSavingTexts] = useState(false);
+  const [textMsg, setTextMsg] = useState<string | null>(null);
+  const [draftConfig, setDraftConfig] = useState({
+    adminWhatsapp: siteConfig.adminWhatsapp,
+    heroEyebrow: siteConfig.heroEyebrow,
+    heroHeadline: siteConfig.heroHeadline,
+    heroSubtitle: siteConfig.heroSubtitle,
+    teacherTitle: siteConfig.teacherTitle,
+    teacherHeading: siteConfig.teacherHeading,
+    teacherBio: siteConfig.teacherBio,
+    curriculumHeading: siteConfig.curriculumHeading,
+    curriculumSubheading: siteConfig.curriculumSubheading,
+  });
+
+  useEffect(() => {
+    setDraftConfig({
+      adminWhatsapp: siteConfig.adminWhatsapp,
+      heroEyebrow: siteConfig.heroEyebrow,
+      heroHeadline: siteConfig.heroHeadline,
+      heroSubtitle: siteConfig.heroSubtitle,
+      teacherTitle: siteConfig.teacherTitle,
+      teacherHeading: siteConfig.teacherHeading,
+      teacherBio: siteConfig.teacherBio,
+      curriculumHeading: siteConfig.curriculumHeading,
+      curriculumSubheading: siteConfig.curriculumSubheading,
+    });
+  }, [siteConfig]);
+
+  useEffect(() => {
+    setAvatarImgFailed(false);
+  }, [siteMedia.teacher_photo]);
+
+  const handleTeacherPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !isAdmin) return;
+    setUploadingPhoto(true);
+    setPhotoMsg(null);
+    setPhotoError(null);
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 480);
+      await saveSiteMedia('teacher_photo', dataUrl);
+      setAvatarImgFailed(false);
+      setPhotoMsg('प्रशिक्षकको फोटो सफलतापूर्वक अद्यावधिक भयो।');
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'फोटो अपलोड हुन सकेन।');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleSaveInlineTexts = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin) return;
+    setSavingTexts(true);
+    setTextMsg(null);
+    try {
+      await saveSiteConfig(draftConfig);
+      setTextMsg('वेबसाइटको टेक्स्ट अद्यावधिक भयो। अब सबै विद्यार्थीले नयाँ टेक्स्ट देख्न सक्छन्।');
+      setEditingTexts(false);
+    } catch {
+      setTextMsg('टेक्स्ट सुरक्षित गर्न समस्या भयो। कृपया पुनः प्रयास गर्नुहोस्।');
+    } finally {
+      setSavingTexts(false);
+    }
+  };
+
+  const teacherPhotoSrc =
+    siteMedia.teacher_photo || '/src/assets/images/avatar_sanskrit_acharya_1796815164355.jpg';
 
   const completedSet = useMemo(
     () => new Set(userProfile?.completedLessonIds || []),
@@ -86,18 +173,191 @@ export function LandingCurriculumView({
 
   return (
     <div className="space-y-16 pb-20">
+      {/* Admin Quick Live Text Bar */}
+      {isAdmin && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 -mb-8">
+          <div className="bg-indigo-50/80 border border-indigo-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs sm:text-sm text-indigo-950 font-medium">
+              एडमिन सुविधा: मुख्य पृष्ठका शीर्षक, प्रशिक्षक परिचय र फोटो यहीँबाट तुरुन्त परिवर्तन गर्न सकिन्छ।
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setTextMsg(null);
+                setEditingTexts((prev) => !prev);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-indigo-800 hover:bg-indigo-900 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {editingTexts ? <X className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
+              <span>{editingTexts ? 'सम्पादन बन्द गर्नुहोस्' : 'वेबसाइट टेक्स्ट सम्पादन गर्नुहोस्'}</span>
+            </button>
+          </div>
+
+          {textMsg && !editingTexts && (
+            <div className="mt-3 bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs sm:text-sm rounded-lg px-4 py-2.5 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span>{textMsg}</span>
+            </div>
+          )}
+
+          {editingTexts && (
+            <form
+              onSubmit={(e) => void handleSaveInlineTexts(e)}
+              className="mt-4 bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4 shadow-sm"
+            >
+              <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                <h2 className="text-base font-semibold text-slate-900">
+                  मुख्य पृष्ठ र प्रशिक्षक परिचय टेक्स्ट सम्पादन (सबै विद्यार्थीले देख्ने)
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setEditingTexts(false)}
+                  className="text-xs font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+                >
+                  रद्द गर्नुहोस्
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    माथिल्लो सानो शीर्षक (Hero Eyebrow)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                    value={draftConfig.heroEyebrow}
+                    onChange={(e) => setDraftConfig((p) => ({ ...p, heroEyebrow: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    प्रशिक्षक पद / उपशीर्षक
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                    value={draftConfig.teacherTitle}
+                    onChange={(e) => setDraftConfig((p) => ({ ...p, teacherTitle: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    मुख्य ब्यानर शीर्षक (Hero Headline)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                    value={draftConfig.heroHeadline}
+                    onChange={(e) => setDraftConfig((p) => ({ ...p, heroHeadline: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    मुख्य ब्यानर विवरण (Hero Subtitle)
+                  </label>
+                  <textarea
+                    rows={2}
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_TEXT_MAX}
+                    value={draftConfig.heroSubtitle}
+                    onChange={(e) => setDraftConfig((p) => ({ ...p, heroSubtitle: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    प्रशिक्षक परिचय शीर्षक
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                    value={draftConfig.teacherHeading}
+                    onChange={(e) =>
+                      setDraftConfig((p) => ({ ...p, teacherHeading: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    प्रशिक्षक परिचय विवरण
+                  </label>
+                  <textarea
+                    rows={3}
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_TEXT_MAX}
+                    value={draftConfig.teacherBio}
+                    onChange={(e) => setDraftConfig((p) => ({ ...p, teacherBio: e.target.value }))}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    पाठ्यक्रम खण्ड शीर्षक
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                    value={draftConfig.curriculumHeading}
+                    onChange={(e) =>
+                      setDraftConfig((p) => ({ ...p, curriculumHeading: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    पाठ्यक्रम खण्ड उपशीर्षक
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                    value={draftConfig.curriculumSubheading}
+                    onChange={(e) =>
+                      setDraftConfig((p) => ({ ...p, curriculumSubheading: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button
+                  type="submit"
+                  disabled={savingTexts}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-indigo-800 hover:bg-indigo-900 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{savingTexts ? 'सुरक्षित गरिँदैछ...' : 'सबै टेक्स्ट प्रकाशित गर्नुहोस्'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
+
       {/* Hero Split */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 lg:pt-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center py-2">
             <p className="text-xs sm:text-sm font-medium text-indigo-800 tracking-wide mb-4">
-              {courseSettings.teacherName} · २२ क्रमबद्ध भिडियो पाठ
+              {siteConfig.heroEyebrow}
             </p>
             <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-semibold text-slate-900 leading-[1.18] tracking-tight text-balance mb-5">
-              संस्कृत भाषा सहज, शुद्ध र क्रमबद्ध रूपमा सिक्नुहोस्
+              {siteConfig.heroHeadline}
             </h1>
             <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-xl mb-8">
-              वर्णमालादेखि सन्धि, समास, कारक र श्लोक संभाषणसम्म २२ वटा व्यवस्थित भिडियो कक्षा। प्रत्येक पाठ पूरा गरेपछि मात्र अर्को पाठ खुल्ने वैज्ञानिक सिकाइ प्रणाली।
+              {siteConfig.heroSubtitle}
             </p>
 
             <div className="flex flex-wrap items-center gap-4">
@@ -197,11 +457,11 @@ export function LandingCurriculumView({
       {/* Teacher Introduction & Enrollment Callout */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
-          <div className="md:col-span-3 flex justify-center md:justify-start">
-            <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0">
+          <div className="md:col-span-3 flex flex-col items-center md:items-start gap-2.5">
+            <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0 relative">
               {!avatarImgFailed ? (
                 <img
-                  src="/src/assets/images/avatar_sanskrit_acharya_1796815164355.jpg"
+                  src={teacherPhotoSrc}
                   alt={courseSettings.teacherName}
                   referrerPolicy="no-referrer"
                   onError={() => setAvatarImgFailed(true)}
@@ -212,17 +472,55 @@ export function LandingCurriculumView({
                   <BookOpen className="w-8 h-8" />
                 </div>
               )}
+
+              {isAdmin && (
+                <label className="absolute inset-x-0 bottom-0 bg-slate-950/75 hover:bg-slate-950/90 text-white text-[11px] font-medium py-1.5 px-2 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                  <Camera className="w-3.5 h-3.5 shrink-0" />
+                  <span>{uploadingPhoto ? 'अपलोड हुँदै...' : 'फोटो परिवर्तन गर्नुहोस्'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingPhoto}
+                    onChange={(e) => void handleTeacherPhotoChange(e)}
+                    className="sr-only"
+                  />
+                </label>
+              )}
             </div>
+
+            {isAdmin && photoMsg && (
+              <p className="text-[11px] font-medium text-emerald-700 text-center md:text-left">
+                {photoMsg}
+              </p>
+            )}
+            {isAdmin && photoError && (
+              <p className="text-[11px] font-medium text-red-700 text-center md:text-left">
+                {photoError}
+              </p>
+            )}
           </div>
+
           <div className="md:col-span-9 space-y-3">
-            <p className="text-xs font-medium text-slate-500">
-              मुख्य प्रशिक्षक · {courseSettings.teacherName}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium text-indigo-800">
+                {siteConfig.teacherTitle} · {courseSettings.teacherName}
+              </p>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setEditingTexts(true)}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-indigo-800 hover:underline cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>परिचय सम्पादन</span>
+                </button>
+              )}
+            </div>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900 text-balance">
-              सजिलो नेपाली माध्यमबाट संस्कृतको गहिरो र व्यावहारिक ज्ञान
+              {siteConfig.teacherHeading}
             </h2>
-            <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl">
-              प्रत्येक पाठ १८ देखि ३० मिनेटको छ र त्यसमा मुख्य संस्कृत शब्दावली तथा अभ्यास टिपोट संलग्न गरिएको छ। शुल्क भुक्तानी गरेपछि एडमिनबाट प्रमाणिकरण हुनेबित्तिकै तपाईंको खातामा क्रमबद्ध रूपमा सबै २२ पाठ खुल्दछन्।
+            <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl whitespace-pre-line">
+              {siteConfig.teacherBio}
             </p>
             {firebaseUser && userProfile && (
               <div className="pt-2 flex flex-wrap items-center gap-4 text-sm text-slate-700">
@@ -253,10 +551,10 @@ export function LandingCurriculumView({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-200 pb-5">
           <div>
             <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900">
-              सम्पूर्ण २२ पाठको पाठ्यक्रम सूची
+              {siteConfig.curriculumHeading}
             </h2>
             <p className="text-sm text-slate-600 mt-1">
-              क्र.सं. १ देखि २२ सम्म क्रमिक अध्ययन · पाठ १ निःशुल्क नमूना उपलब्ध
+              {siteConfig.curriculumSubheading}
             </p>
           </div>
 

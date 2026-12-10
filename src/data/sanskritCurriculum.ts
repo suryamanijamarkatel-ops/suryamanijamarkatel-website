@@ -1,4 +1,4 @@
-import type { CourseSettings, LessonMedia, LessonMetadata } from '../types/course';
+import type { CourseSettings, LessonMedia, LessonMetadata, SiteConfig } from '../types/course';
 
 export interface SeedLessonItem extends LessonMetadata {
   videoUrl: string;
@@ -7,13 +7,27 @@ export interface SeedLessonItem extends LessonMetadata {
 
 export const DEFAULT_COURSE_SETTINGS: Omit<CourseSettings, 'updatedAt'> = {
   courseTitle: 'सम्पूूर्ण संस्कृत भाषा शिक्षण (२२ क्रमिक कक्षा)',
-  teacherName: 'आचार्य सूर्ยมणि जमरकट्टेल',
+  teacherName: 'आचार्य सूर्यमणि जमरकट्टेल',
   feeNpr: 2500,
   feeUsd: 19,
   esewaId: '9841000000',
   khaltiId: '9841000000',
   bankAccount: 'Global IME Bank · 01201010004582 · Kathmandu',
   seeded: true,
+};
+
+export const DEFAULT_SITE_CONFIG: Omit<SiteConfig, 'updatedAt'> = {
+  adminWhatsapp: '9779845235126',
+  heroEyebrow: 'आचार्य सूर्यमणि जमरकट्टेल · २२ क्रमबद्ध भिडियो पाठ',
+  heroHeadline: 'संस्कृत भाषा सहज, शुद्ध र क्रमबद्ध रूपमा सिक्नुहोस्',
+  heroSubtitle:
+    'वर्णमालादेखि सन्धि, समास, कारक र श्लोक संभाषणसम्म २२ वटा व्यवस्थित भिडियो कक्षा। प्रत्येक पाठ पूरा गरेपछि मात्र अर्को पाठ खुल्ने वैज्ञानिक सिकाइ प्रणाली।',
+  teacherTitle: 'मुख्य प्रशिक्षक · संस्कृत भाषा तथा व्याकरण अध्यापक',
+  teacherHeading: 'प्रशिक्षक परिचय — सहज नेपाली माध्यमबाट संस्कृतको गहिरो ज्ञान',
+  teacherBio:
+    'विगत लामो समयदेखि संस्कृत व्याकरण, वैदिक पाठ, स्तोत्र तथा संभाषण अध्यापन गर्दै आउनुभएका प्रशिक्षकद्वारा तयार पारिएको २२ क्रमबद्ध भिडियो पाठ्यक्रम। प्रत्येक पाठ १८ देखि ३० मिनेटको छ र त्यसमा मुख्य संस्कृत शब्दावली, पाठ्यसामग्री तथा १० अंकको परीक्षा संलग्न गरिएको छ।',
+  curriculumHeading: 'सम्पूर्ण २२ पाठको पाठ्यक्रम सूची',
+  curriculumSubheading: 'क्र.सं. १ देखि २२ सम्म क्रमिक अध्ययन · पाठ १ निःशुल्क नमूना उपलब्ध',
 };
 
 export const SANSKRIT_22_LESSONS: SeedLessonItem[] = [

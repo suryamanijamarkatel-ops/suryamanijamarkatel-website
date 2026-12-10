@@ -269,6 +269,36 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+        'adminWhatsapp', 'heroEyebrow', 'heroHeadline', 'heroSubtitle',
+        'teacherTitle', 'teacherHeading', 'teacherBio',
+        'curriculumHeading', 'curriculumSubheading', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'adminWhatsapp', 'heroEyebrow', 'heroHeadline', 'heroSubtitle',
+        'teacherTitle', 'teacherHeading', 'teacherBio',
+        'curriculumHeading', 'curriculumSubheading', 'updatedAt'
+      ]) &&
+      data.adminWhatsapp is string && data.adminWhatsapp.size() <= 30 &&
+      data.heroEyebrow is string && data.heroEyebrow.size() <= 240 &&
+      data.heroHeadline is string && data.heroHeadline.size() <= 240 &&
+      data.heroSubtitle is string && data.heroSubtitle.size() <= 1500 &&
+      data.teacherTitle is string && data.teacherTitle.size() <= 240 &&
+      data.teacherHeading is string && data.teacherHeading.size() <= 240 &&
+      data.teacherBio is string && data.teacherBio.size() <= 1500 &&
+      data.curriculumHeading is string && data.curriculumHeading.size() <= 240 &&
+      data.curriculumSubheading is string && data.curriculumSubheading.size() <= 240 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSiteMedia(data) {
+      return data.keys().hasAll(['dataUrl', 'updatedAt']) &&
+      data.keys().hasOnly(['dataUrl', 'updatedAt']) &&
+      data.dataUrl is string && data.dataUrl.size() <= 200000 &&
+      data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // 1. Users (No PII stored here; role & accessStatus strictly guarded)
@@ -651,6 +681,48 @@ service cloud.firestore {
         ]);
 
       allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // 11. Admin-Editable Site Texts, Teacher Intro & WhatsApp Settings
+    match /siteConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+
+      allow create: if isValidId(configId) &&
+        isAdmin() &&
+        isValidSiteConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(configId) &&
+        isAdmin() &&
+        isValidSiteConfig(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'adminWhatsapp', 'heroEyebrow', 'heroHeadline', 'heroSubtitle',
+          'teacherTitle', 'teacherHeading', 'teacherBio',
+          'curriculumHeading', 'curriculumSubheading', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // 12. Admin-Uploaded Payment QR Codes & Teacher Photo
+    match /siteMedia/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if true;
+
+      allow create: if isValidId(mediaId) &&
+        isAdmin() &&
+        isValidSiteMedia(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(mediaId) &&
+        isAdmin() &&
+        isValidSiteMedia(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['dataUrl', 'updatedAt']);
+
+      allow delete: if isValidId(mediaId) && isAdmin();
     }
   }
 }

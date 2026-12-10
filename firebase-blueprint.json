@@ -538,6 +538,81 @@
         }
       },
       "required": ["category", "title", "sanskritText", "meaningNepali", "videoUrl", "order", "updatedAt"]
+    },
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Admin-editable public website texts, teacher profile introduction, and Admin WhatsApp contact number.",
+      "type": "object",
+      "properties": {
+        "adminWhatsapp": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "heroEyebrow": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "heroHeadline": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "heroSubtitle": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "teacherTitle": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "teacherHeading": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "teacherBio": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "curriculumHeading": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "curriculumSubheading": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "adminWhatsapp",
+        "heroEyebrow",
+        "heroHeadline",
+        "heroSubtitle",
+        "teacherTitle",
+        "teacherHeading",
+        "teacherBio",
+        "curriculumHeading",
+        "curriculumSubheading",
+        "updatedAt"
+      ]
+    },
+    "SiteMedia": {
+      "title": "SiteMedia",
+      "description": "Compressed image assets uploaded by Admin (eSewa QR, Khalti QR, Bank QR, Teacher Photo).",
+      "type": "object",
+      "properties": {
+        "dataUrl": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["dataUrl", "updatedAt"]
     }
   },
   "firestore": {
@@ -588,6 +663,14 @@
     "/freeClasses/{itemId}": {
       "schema": { "$ref": "#/entities/FreeClassItem" },
       "description": "Public free Sanskrit classes across Stotra, Vaidik Patha, Karmakanda, Grantha, and Nitishloka."
+    },
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Admin-editable public website texts, teacher introduction, and WhatsApp verification contact."
+    },
+    "/siteMedia/{mediaId}": {
+      "schema": { "$ref": "#/entities/SiteMedia" },
+      "description": "Admin-uploaded payment QR images and teacher profile photo."
     }
   }
 }
