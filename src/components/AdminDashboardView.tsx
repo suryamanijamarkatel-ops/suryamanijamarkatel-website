@@ -98,6 +98,10 @@ export function AdminDashboardView() {
   const [heroEyebrow, setHeroEyebrow] = useState(siteConfig.heroEyebrow);
   const [heroHeadline, setHeroHeadline] = useState(siteConfig.heroHeadline);
   const [heroSubtitle, setHeroSubtitle] = useState(siteConfig.heroSubtitle);
+  const [heroShowcaseMode, setHeroShowcaseMode] = useState(siteConfig.heroShowcaseMode);
+  const [heroVideoUrl, setHeroVideoUrl] = useState(siteConfig.heroVideoUrl);
+  const [heroNoticeTitle, setHeroNoticeTitle] = useState(siteConfig.heroNoticeTitle);
+  const [heroNoticeBody, setHeroNoticeBody] = useState(siteConfig.heroNoticeBody);
   const [teacherTitle, setTeacherTitle] = useState(siteConfig.teacherTitle);
   const [teacherHeading, setTeacherHeading] = useState(siteConfig.teacherHeading);
   const [teacherBio, setTeacherBio] = useState(siteConfig.teacherBio);
@@ -121,6 +125,10 @@ export function AdminDashboardView() {
     setHeroEyebrow(siteConfig.heroEyebrow);
     setHeroHeadline(siteConfig.heroHeadline);
     setHeroSubtitle(siteConfig.heroSubtitle);
+    setHeroShowcaseMode(siteConfig.heroShowcaseMode);
+    setHeroVideoUrl(siteConfig.heroVideoUrl);
+    setHeroNoticeTitle(siteConfig.heroNoticeTitle);
+    setHeroNoticeBody(siteConfig.heroNoticeBody);
     setTeacherTitle(siteConfig.teacherTitle);
     setTeacherHeading(siteConfig.teacherHeading);
     setTeacherBio(siteConfig.teacherBio);
@@ -375,6 +383,10 @@ export function AdminDashboardView() {
         heroEyebrow,
         heroHeadline,
         heroSubtitle,
+        heroShowcaseMode,
+        heroVideoUrl,
+        heroNoticeTitle,
+        heroNoticeBody,
         teacherTitle,
         teacherHeading,
         teacherBio,
@@ -1189,6 +1201,74 @@ export function AdminDashboardView() {
                     className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>
+                <div className="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-slate-900">
+                      होमपेजको दायाँ बक्समा के देखाउने? (फोटो / भिडियो / सूचना)
+                    </label>
+                    <div className="flex items-center gap-2">
+                      {(
+                        [
+                          { id: 'photo', label: 'फोटो देखाउनुहोस्' },
+                          { id: 'video', label: 'भिडियो देखाउनुहोस्' },
+                          { id: 'notice', label: 'सूचना देखाउनुहोस्' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setHeroShowcaseMode(opt.id)}
+                          className={`px-3 py-1.5 text-xs font-medium rounded-lg cursor-pointer transition-colors ${
+                            heroShowcaseMode === opt.id
+                              ? 'bg-indigo-800 text-white'
+                              : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      मुख्य पृष्ठ भिडियो लिंक (YouTube / Google Drive / MP4)
+                    </label>
+                    <input
+                      type="url"
+                      maxLength={SCHEMA_LIMITS.VIDEO_URL_MAX}
+                      value={heroVideoUrl}
+                      onChange={(e) => setHeroVideoUrl(e.target.value)}
+                      placeholder="https://www.youtube.com/watch?v=..."
+                      className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        सूचना पाटी शीर्षक
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                        value={heroNoticeTitle}
+                        onChange={(e) => setHeroNoticeTitle(e.target.value)}
+                        className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-medium text-slate-700 mb-1">
+                        सूचना पाटी विवरण
+                      </label>
+                      <textarea
+                        rows={2}
+                        maxLength={SCHEMA_LIMITS.SITE_TEXT_MAX}
+                        value={heroNoticeBody}
+                        onChange={(e) => setHeroNoticeBody(e.target.value)}
+                        className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                  </div>
+                </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1.5">
                     प्रशिक्षक परिचय शीर्षक
@@ -1253,23 +1333,24 @@ export function AdminDashboardView() {
             </button>
           </form>
 
-          {/* QR & Teacher Photo Upload Cards */}
+          {/* QR, Hero Banner & Teacher Photo Upload Cards */}
           <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-4">
             <div>
               <h3 className="text-base font-semibold text-slate-900">
-                पेमेन्ट QR कोड र प्रशिक्षक फोटो अपलोड
+                पेमेन्ट QR कोड, मुख्य ब्यानर र प्रशिक्षक फोटो अपलोड
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                यहाँ अपलोड गरिएका QR कोड विद्यार्थीले शुल्क तिर्ने पृष्ठमा सिधै स्क्यान गर्न पाउनेछन्।
+                यहाँ अपलोड गरिएका फोटो तथा QR कोड वेबसाइटमा सबै विद्यार्थीका लागि तुरुन्त अद्यावधिक हुन्छन्।
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               {(
                 [
                   { id: 'esewa_qr', label: 'eSewa QR कोड' },
                   { id: 'khalti_qr', label: 'Khalti QR कोड' },
                   { id: 'bank_qr', label: 'बैंक / ConnectIPS QR' },
+                  { id: 'hero_photo', label: 'मुख्य ब्यानर फोटो' },
                   { id: 'teacher_photo', label: 'प्रशिक्षकको फोटो' },
                 ] as { id: SiteMediaId; label: string }[]
               ).map((item) => {

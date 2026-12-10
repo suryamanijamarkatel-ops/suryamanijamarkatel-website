@@ -319,11 +319,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const saveSiteConfig = useCallback(async (next: Omit<SiteConfig, 'updatedAt'>) => {
+    const mode =
+      next.heroShowcaseMode === 'video' || next.heroShowcaseMode === 'notice'
+        ? next.heroShowcaseMode
+        : 'photo';
     const cleanPayload = {
       adminWhatsapp: clampText(next.adminWhatsapp, SCHEMA_LIMITS.WHATSAPP_MAX),
       heroEyebrow: clampText(next.heroEyebrow, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
       heroHeadline: clampText(next.heroHeadline, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
       heroSubtitle: clampText(next.heroSubtitle, SCHEMA_LIMITS.SITE_TEXT_MAX),
+      heroShowcaseMode: mode,
+      heroVideoUrl: clampText(next.heroVideoUrl, SCHEMA_LIMITS.VIDEO_URL_MAX),
+      heroNoticeTitle: clampText(next.heroNoticeTitle, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
+      heroNoticeBody: clampText(next.heroNoticeBody, SCHEMA_LIMITS.SITE_TEXT_MAX),
       teacherTitle: clampText(next.teacherTitle, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
       teacherHeading: clampText(next.teacherHeading, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
       teacherBio: clampText(next.teacherBio, SCHEMA_LIMITS.SITE_TEXT_MAX),

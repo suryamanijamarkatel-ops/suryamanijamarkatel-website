@@ -541,7 +541,7 @@
     },
     "SiteConfig": {
       "title": "SiteConfig",
-      "description": "Admin-editable public website texts, teacher profile introduction, and Admin WhatsApp contact number.",
+      "description": "Admin-editable public website texts, hero showcase mode (photo/video/notice), teacher profile introduction, and Admin WhatsApp contact number.",
       "type": "object",
       "properties": {
         "adminWhatsapp": {
@@ -557,6 +557,22 @@
           "maxLength": 240
         },
         "heroSubtitle": {
+          "type": "string",
+          "maxLength": 1500
+        },
+        "heroShowcaseMode": {
+          "type": "string",
+          "enum": ["photo", "video", "notice"]
+        },
+        "heroVideoUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "heroNoticeTitle": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "heroNoticeBody": {
           "type": "string",
           "maxLength": 1500
         },
@@ -590,6 +606,10 @@
         "heroEyebrow",
         "heroHeadline",
         "heroSubtitle",
+        "heroShowcaseMode",
+        "heroVideoUrl",
+        "heroNoticeTitle",
+        "heroNoticeBody",
         "teacherTitle",
         "teacherHeading",
         "teacherBio",
@@ -600,7 +620,7 @@
     },
     "SiteMedia": {
       "title": "SiteMedia",
-      "description": "Compressed image assets uploaded by Admin (eSewa QR, Khalti QR, Bank QR, Teacher Photo).",
+      "description": "Compressed image assets uploaded by Admin (eSewa QR, Khalti QR, Bank QR, Teacher Photo, Hero Photo).",
       "type": "object",
       "properties": {
         "dataUrl": {

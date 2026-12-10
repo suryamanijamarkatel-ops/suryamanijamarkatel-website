@@ -182,11 +182,17 @@ export interface FreeClassItem {
   updatedAt?: Timestamp;
 }
 
+export type HeroShowcaseMode = 'photo' | 'video' | 'notice';
+
 export interface SiteConfig {
   adminWhatsapp: string;
   heroEyebrow: string;
   heroHeadline: string;
   heroSubtitle: string;
+  heroShowcaseMode: HeroShowcaseMode;
+  heroVideoUrl: string;
+  heroNoticeTitle: string;
+  heroNoticeBody: string;
   teacherTitle: string;
   teacherHeading: string;
   teacherBio: string;
@@ -195,7 +201,12 @@ export interface SiteConfig {
   updatedAt?: Timestamp;
 }
 
-export type SiteMediaId = 'esewa_qr' | 'khalti_qr' | 'bank_qr' | 'teacher_photo';
+export type SiteMediaId =
+  | 'esewa_qr'
+  | 'khalti_qr'
+  | 'bank_qr'
+  | 'teacher_photo'
+  | 'hero_photo';
 
 export interface SiteMedia {
   id: SiteMediaId;

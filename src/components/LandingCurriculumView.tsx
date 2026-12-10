@@ -6,21 +6,56 @@ import {
   CheckCircle2,
   Clock,
   Edit3,
+  Image as ImageIcon,
   Lock,
+  Megaphone,
   Play,
   Save,
   Search,
   Unlock,
+  Upload,
+  Video,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { compressImageFileToDataUrl } from '../lib/imageUpload';
-import { SCHEMA_LIMITS, type LessonMetadata } from '../types/course';
+import { SCHEMA_LIMITS, type HeroShowcaseMode, type LessonMetadata } from '../types/course';
 import type { AppView } from './Navbar';
 
 interface LandingCurriculumViewProps {
   onSelectLesson: (order: number) => void;
   onNavigate: (view: AppView) => void;
+}
+
+function resolveHeroVideoSource(rawUrl: string): { kind: 'iframe' | 'video'; src: string } | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (host.includes('youtube.com')) {
+      const v = parsed.searchParams.get('v');
+      if (v) return { kind: 'iframe', src: `https://www.youtube.com/embed/${v}` };
+      if (parsed.pathname.startsWith('/embed/')) return { kind: 'iframe', src: trimmed };
+      const shortsMatch = parsed.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]+)/);
+      if (shortsMatch) return { kind: 'iframe', src: `https://www.youtube.com/embed/${shortsMatch[1]}` };
+      const liveMatch = parsed.pathname.match(/^\/live\/([a-zA-Z0-9_-]+)/);
+      if (liveMatch) return { kind: 'iframe', src: `https://www.youtube.com/embed/${liveMatch[1]}` };
+    }
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.slice(1).split('/')[0];
+      if (id) return { kind: 'iframe', src: `https://www.youtube.com/embed/${id}` };
+    }
+    if (host.includes('drive.google.com')) {
+      const driveMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      if (driveMatch) {
+        return { kind: 'iframe', src: `https://drive.google.com/file/d/${driveMatch[1]}/preview` };
+      }
+    }
+    return { kind: 'video', src: trimmed };
+  } catch {
+    return null;
+  }
 }
 
 export function LandingCurriculumView({
@@ -52,6 +87,13 @@ export function LandingCurriculumView({
   const [photoMsg, setPhotoMsg] = useState<string | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
 
+  // Admin inline hero showcase controls (Photo / Video / Notice)
+  const [uploadingHeroPhoto, setUploadingHeroPhoto] = useState(false);
+  const [heroEditorMode, setHeroEditorMode] = useState<'video' | 'notice' | null>(null);
+  const [savingHeroConfig, setSavingHeroConfig] = useState(false);
+  const [heroStatusMsg, setHeroStatusMsg] = useState<string | null>(null);
+  const [heroStatusError, setHeroStatusError] = useState<string | null>(null);
+
   // Admin inline website text editor
   const [editingTexts, setEditingTexts] = useState(false);
   const [savingTexts, setSavingTexts] = useState(false);
@@ -61,6 +103,10 @@ export function LandingCurriculumView({
     heroEyebrow: siteConfig.heroEyebrow,
     heroHeadline: siteConfig.heroHeadline,
     heroSubtitle: siteConfig.heroSubtitle,
+    heroShowcaseMode: siteConfig.heroShowcaseMode,
+    heroVideoUrl: siteConfig.heroVideoUrl,
+    heroNoticeTitle: siteConfig.heroNoticeTitle,
+    heroNoticeBody: siteConfig.heroNoticeBody,
     teacherTitle: siteConfig.teacherTitle,
     teacherHeading: siteConfig.teacherHeading,
     teacherBio: siteConfig.teacherBio,
@@ -74,6 +120,10 @@ export function LandingCurriculumView({
       heroEyebrow: siteConfig.heroEyebrow,
       heroHeadline: siteConfig.heroHeadline,
       heroSubtitle: siteConfig.heroSubtitle,
+      heroShowcaseMode: siteConfig.heroShowcaseMode,
+      heroVideoUrl: siteConfig.heroVideoUrl,
+      heroNoticeTitle: siteConfig.heroNoticeTitle,
+      heroNoticeBody: siteConfig.heroNoticeBody,
       teacherTitle: siteConfig.teacherTitle,
       teacherHeading: siteConfig.teacherHeading,
       teacherBio: siteConfig.teacherBio,
@@ -85,6 +135,10 @@ export function LandingCurriculumView({
   useEffect(() => {
     setAvatarImgFailed(false);
   }, [siteMedia.teacher_photo]);
+
+  useEffect(() => {
+    setHeroImgFailed(false);
+  }, [siteMedia.hero_photo]);
 
   const handleTeacherPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -105,6 +159,82 @@ export function LandingCurriculumView({
     }
   };
 
+  const handleHeroPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !isAdmin) return;
+    setUploadingHeroPhoto(true);
+    setHeroStatusMsg(null);
+    setHeroStatusError(null);
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, 840);
+      await saveSiteMedia('hero_photo', dataUrl);
+      if (siteConfig.heroShowcaseMode !== 'photo') {
+        await saveSiteConfig({ ...siteConfig, heroShowcaseMode: 'photo' });
+      }
+      setHeroImgFailed(false);
+      setHeroEditorMode(null);
+      setHeroStatusMsg('माथिल्लो फोटो अद्यावधिक गरी वेबसाइटमा देखाइयो।');
+    } catch (err) {
+      setHeroStatusError(err instanceof Error ? err.message : 'फोटो अपलोड हुन सकेन।');
+    } finally {
+      setUploadingHeroPhoto(false);
+    }
+  };
+
+  const handleSwitchHeroMode = async (mode: HeroShowcaseMode) => {
+    if (!isAdmin) return;
+    setHeroStatusMsg(null);
+    setHeroStatusError(null);
+    setDraftConfig((prev) => ({ ...prev, heroShowcaseMode: mode }));
+    if (mode === 'video' && !siteConfig.heroVideoUrl.trim()) {
+      setHeroEditorMode('video');
+    } else if (mode === 'notice' && !siteConfig.heroNoticeTitle.trim()) {
+      setHeroEditorMode('notice');
+    } else if (mode === 'photo') {
+      setHeroEditorMode(null);
+    }
+    setSavingHeroConfig(true);
+    try {
+      await saveSiteConfig({ ...siteConfig, heroShowcaseMode: mode });
+      const label = mode === 'photo' ? 'फोटो' : mode === 'video' ? 'भिडियो' : 'सूचना';
+      setHeroStatusMsg(`अब सबै विद्यार्थीलाई "${label}" देखिनेछ।`);
+    } catch {
+      setHeroStatusError('मोड परिवर्तन सुरक्षित गर्न सकिएन।');
+    } finally {
+      setSavingHeroConfig(false);
+    }
+  };
+
+  const handleSaveHeroInlineContent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdmin) return;
+    setSavingHeroConfig(true);
+    setHeroStatusMsg(null);
+    setHeroStatusError(null);
+    const targetMode: HeroShowcaseMode =
+      heroEditorMode === 'video' ? 'video' : heroEditorMode === 'notice' ? 'notice' : draftConfig.heroShowcaseMode;
+    try {
+      await saveSiteConfig({
+        ...siteConfig,
+        heroShowcaseMode: targetMode,
+        heroVideoUrl: draftConfig.heroVideoUrl,
+        heroNoticeTitle: draftConfig.heroNoticeTitle,
+        heroNoticeBody: draftConfig.heroNoticeBody,
+      });
+      setHeroEditorMode(null);
+      setHeroStatusMsg(
+        targetMode === 'video'
+          ? 'भिडियो सुरक्षित गरी मुख्य पृष्ठमा देखाइयो।'
+          : 'सूचना सुरक्षित गरी मुख्य पृष्ठमा प्रकाशित गरियो।',
+      );
+    } catch {
+      setHeroStatusError('विवरण सुरक्षित गर्न समस्या भयो।');
+    } finally {
+      setSavingHeroConfig(false);
+    }
+  };
+
   const handleSaveInlineTexts = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isAdmin) return;
@@ -121,6 +251,9 @@ export function LandingCurriculumView({
     }
   };
 
+  const heroPhotoSrc =
+    siteMedia.hero_photo || '/src/assets/images/hero_sanskrit_academy_1796815162899.jpg';
+  const heroVideoSource = resolveHeroVideoSource(siteConfig.heroVideoUrl);
   const teacherPhotoSrc =
     siteMedia.teacher_photo || '/src/assets/images/avatar_sanskrit_acharya_1796815164355.jpg';
 
@@ -404,21 +537,238 @@ export function LandingCurriculumView({
             </div>
           </div>
 
-          <div className="lg:col-span-6">
-            <div className="h-72 sm:h-96 lg:h-full min-h-[340px] rounded-xl overflow-hidden border border-slate-200 bg-slate-200 relative">
-              {!heroImgFailed ? (
-                <img
-                  src="/src/assets/images/hero_sanskrit_academy_1796815162899.jpg"
-                  alt="संस्कृत अध्ययन कक्ष र पाण्डुलिपि"
-                  referrerPolicy="no-referrer"
-                  onError={() => setHeroImgFailed(true)}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-slate-800 to-indigo-950 flex flex-col items-center justify-center p-8 text-center text-white">
-                  <BookOpen className="w-10 h-10 text-amber-400 mb-3" />
-                  <p className="font-display text-2xl font-semibold">संस्कृत भाषा</p>
-                  <p className="text-sm text-slate-300 mt-1">२२ क्रमिक भिडियो पाठ</p>
+          <div className="lg:col-span-6 flex flex-col">
+            <div className="rounded-xl overflow-hidden border border-slate-200 bg-white flex flex-col flex-1">
+              {/* Showcase Viewport: Photo OR Video OR Notice */}
+              <div className="h-72 sm:h-96 lg:flex-1 min-h-[340px] bg-slate-200 relative">
+                {siteConfig.heroShowcaseMode === 'video' ? (
+                  heroVideoSource ? (
+                    heroVideoSource.kind === 'iframe' ? (
+                      <iframe
+                        src={heroVideoSource.src}
+                        title="मुख्य पृष्ठ भिडियो"
+                        className="w-full h-full border-0 bg-black"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      />
+                    ) : (
+                      <video
+                        src={heroVideoSource.src}
+                        controls
+                        playsInline
+                        className="w-full h-full object-cover bg-black"
+                      />
+                    )
+                  ) : (
+                    <div className="w-full h-full bg-slate-900 text-slate-200 flex flex-col items-center justify-center p-8 text-center">
+                      <Video className="w-10 h-10 text-amber-400 mb-3" />
+                      <p className="font-display text-xl font-semibold text-white">
+                        भिडियो सामग्री राखिएको छैन
+                      </p>
+                      <p className="text-xs sm:text-sm text-slate-300 mt-1.5 max-w-sm">
+                        {isAdmin
+                          ? 'तलको "भिडियो लिंक राख्नुहोस्" बटनबाट YouTube, Google Drive वा MP4 लिंक राख्नुहोस्।'
+                          : 'चाँडै नै यहाँ परिचय भिडियो प्रकाशित हुनेछ।'}
+                      </p>
+                    </div>
+                  )
+                ) : siteConfig.heroShowcaseMode === 'notice' ? (
+                  <div className="w-full h-full bg-gradient-to-br from-amber-50 via-white to-indigo-50/70 p-6 sm:p-8 flex flex-col justify-between overflow-y-auto">
+                    <div className="space-y-4">
+                      <div className="flex items-center gap-2 text-indigo-800 border-b border-amber-200/80 pb-3">
+                        <Megaphone className="w-5 h-5 shrink-0 text-amber-600" />
+                        <span className="text-xs font-semibold tracking-wide uppercase">
+                          आधिकारिक सूचना पाटी
+                        </span>
+                      </div>
+                      <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900 leading-snug text-balance">
+                        {siteConfig.heroNoticeTitle || 'विशेष सूचना'}
+                      </h2>
+                      <p className="text-sm sm:text-base text-slate-700 leading-relaxed whitespace-pre-line">
+                        {siteConfig.heroNoticeBody || 'यहाँ नयाँ सूचना प्रकाशित हुनेछ।'}
+                      </p>
+                    </div>
+                    <p className="text-xs text-slate-500 pt-4 border-t border-slate-200/70 mt-4">
+                      संस्कृत भाषा अनलाइन कक्षा · नियमित जानकारी
+                    </p>
+                  </div>
+                ) : !heroImgFailed ? (
+                  <img
+                    src={heroPhotoSrc}
+                    alt="संस्कृत अध्ययन कक्ष"
+                    referrerPolicy="no-referrer"
+                    onError={() => setHeroImgFailed(true)}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-slate-800 to-indigo-950 flex flex-col items-center justify-center p-8 text-center text-white">
+                    <BookOpen className="w-10 h-10 text-amber-400 mb-3" />
+                    <p className="font-display text-2xl font-semibold">संस्कृत भाषा</p>
+                    <p className="text-sm text-slate-300 mt-1">२२ क्रमिक भिडियो पाठ</p>
+                  </div>
+                )}
+              </div>
+
+              {/* Admin Inline Switcher: Choose Photo / Video / Notice right on the spot */}
+              {isAdmin && (
+                <div className="bg-slate-50 border-t border-slate-200 p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-medium text-slate-600 mr-1">
+                        यहाँ देखाउनुहोस्:
+                      </span>
+                      <button
+                        type="button"
+                        disabled={savingHeroConfig}
+                        onClick={() => void handleSwitchHeroMode('photo')}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                          siteConfig.heroShowcaseMode === 'photo'
+                            ? 'bg-indigo-800 text-white'
+                            : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        <span>फोटो</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingHeroConfig}
+                        onClick={() => void handleSwitchHeroMode('video')}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                          siteConfig.heroShowcaseMode === 'video'
+                            ? 'bg-indigo-800 text-white'
+                            : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Video className="w-3.5 h-3.5" />
+                        <span>भिडियो</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingHeroConfig}
+                        onClick={() => void handleSwitchHeroMode('notice')}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors cursor-pointer ${
+                          siteConfig.heroShowcaseMode === 'notice'
+                            ? 'bg-indigo-800 text-white'
+                            : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <Megaphone className="w-3.5 h-3.5" />
+                        <span>सूचना</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {siteConfig.heroShowcaseMode === 'photo' && (
+                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-800 bg-white border border-indigo-200 hover:bg-indigo-50 rounded-lg cursor-pointer transition-colors">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>{uploadingHeroPhoto ? 'अपलोड हुँदै...' : 'फोटो परिवर्तन गर्नुहोस्'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={uploadingHeroPhoto}
+                            onChange={(e) => void handleHeroPhotoChange(e)}
+                            className="sr-only"
+                          />
+                        </label>
+                      )}
+                      {siteConfig.heroShowcaseMode === 'video' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setHeroEditorMode((prev) => (prev === 'video' ? null : 'video'))
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-800 bg-white border border-indigo-200 hover:bg-indigo-50 rounded-lg cursor-pointer transition-colors"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>{heroEditorMode === 'video' ? 'बन्द' : 'भिडियो लिंक राख्नुहोस्'}</span>
+                        </button>
+                      )}
+                      {siteConfig.heroShowcaseMode === 'notice' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setHeroEditorMode((prev) => (prev === 'notice' ? null : 'notice'))
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-800 bg-white border border-indigo-200 hover:bg-indigo-50 rounded-lg cursor-pointer transition-colors"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>{heroEditorMode === 'notice' ? 'बन्द' : 'सूचना लेख्नुहोस्'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {heroEditorMode === 'video' && (
+                    <form
+                      onSubmit={(e) => void handleSaveHeroInlineContent(e)}
+                      className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-slate-200"
+                    >
+                      <input
+                        type="url"
+                        maxLength={SCHEMA_LIMITS.VIDEO_URL_MAX}
+                        value={draftConfig.heroVideoUrl}
+                        onChange={(e) =>
+                          setDraftConfig((p) => ({ ...p, heroVideoUrl: e.target.value }))
+                        }
+                        placeholder="YouTube, Google Drive वा MP4 भिडियो लिंक यहाँ राख्नुहोस्..."
+                        className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingHeroConfig}
+                        className="px-3.5 py-1.5 text-xs font-medium text-white bg-indigo-800 hover:bg-indigo-900 rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                      >
+                        {savingHeroConfig ? 'सुरक्षित हुँदै...' : 'भिडियो देखाउनुहोस्'}
+                      </button>
+                    </form>
+                  )}
+
+                  {heroEditorMode === 'notice' && (
+                    <form
+                      onSubmit={(e) => void handleSaveHeroInlineContent(e)}
+                      className="space-y-2 pt-2 border-t border-slate-200"
+                    >
+                      <input
+                        type="text"
+                        required
+                        maxLength={SCHEMA_LIMITS.SITE_HEADLINE_MAX}
+                        value={draftConfig.heroNoticeTitle}
+                        onChange={(e) =>
+                          setDraftConfig((p) => ({ ...p, heroNoticeTitle: e.target.value }))
+                        }
+                        placeholder="सूचनाको शीर्षक लेख्नुहोस्..."
+                        className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                      />
+                      <textarea
+                        rows={3}
+                        required
+                        maxLength={SCHEMA_LIMITS.SITE_TEXT_MAX}
+                        value={draftConfig.heroNoticeBody}
+                        onChange={(e) =>
+                          setDraftConfig((p) => ({ ...p, heroNoticeBody: e.target.value }))
+                        }
+                        placeholder="विद्यार्थीहरूलाई देखाउने सूचना विस्तारमा लेख्नुहोस्..."
+                        className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={savingHeroConfig}
+                          className="px-3.5 py-1.5 text-xs font-medium text-white bg-indigo-800 hover:bg-indigo-900 rounded-lg cursor-pointer disabled:opacity-50"
+                        >
+                          {savingHeroConfig ? 'सुरक्षित हुँदै...' : 'सूचना प्रकाशित गर्नुहोस्'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {heroStatusMsg && (
+                    <p className="text-[11px] font-medium text-emerald-700">{heroStatusMsg}</p>
+                  )}
+                  {heroStatusError && (
+                    <p className="text-[11px] font-medium text-red-700">{heroStatusError}</p>
+                  )}
                 </div>
               )}
             </div>

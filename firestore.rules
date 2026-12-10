@@ -272,11 +272,13 @@ service cloud.firestore {
     function isValidSiteConfig(data) {
       return data.keys().hasAll([
         'adminWhatsapp', 'heroEyebrow', 'heroHeadline', 'heroSubtitle',
+        'heroShowcaseMode', 'heroVideoUrl', 'heroNoticeTitle', 'heroNoticeBody',
         'teacherTitle', 'teacherHeading', 'teacherBio',
         'curriculumHeading', 'curriculumSubheading', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
         'adminWhatsapp', 'heroEyebrow', 'heroHeadline', 'heroSubtitle',
+        'heroShowcaseMode', 'heroVideoUrl', 'heroNoticeTitle', 'heroNoticeBody',
         'teacherTitle', 'teacherHeading', 'teacherBio',
         'curriculumHeading', 'curriculumSubheading', 'updatedAt'
       ]) &&
@@ -284,6 +286,10 @@ service cloud.firestore {
       data.heroEyebrow is string && data.heroEyebrow.size() <= 240 &&
       data.heroHeadline is string && data.heroHeadline.size() <= 240 &&
       data.heroSubtitle is string && data.heroSubtitle.size() <= 1500 &&
+      data.heroShowcaseMode in ['photo', 'video', 'notice'] &&
+      data.heroVideoUrl is string && data.heroVideoUrl.size() <= 1000 &&
+      data.heroNoticeTitle is string && data.heroNoticeTitle.size() <= 240 &&
+      data.heroNoticeBody is string && data.heroNoticeBody.size() <= 1500 &&
       data.teacherTitle is string && data.teacherTitle.size() <= 240 &&
       data.teacherHeading is string && data.teacherHeading.size() <= 240 &&
       data.teacherBio is string && data.teacherBio.size() <= 1500 &&
@@ -699,6 +705,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'adminWhatsapp', 'heroEyebrow', 'heroHeadline', 'heroSubtitle',
+          'heroShowcaseMode', 'heroVideoUrl', 'heroNoticeTitle', 'heroNoticeBody',
           'teacherTitle', 'teacherHeading', 'teacherBio',
           'curriculumHeading', 'curriculumSubheading', 'updatedAt'
         ]);
