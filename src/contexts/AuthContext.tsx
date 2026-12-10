@@ -64,6 +64,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const reloadCurriculum = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return;
+    }
     try {
       const settingsSnap = await getDoc(doc(db, 'courseSettings', 'main'));
       if (settingsSnap.exists()) {
@@ -83,7 +86,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLessons(loaded);
       }
     } catch (error) {
-      console.error('Curriculum load notice:', error);
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.includes('offline') || msg.includes('unavailable')) {
+        console.warn('Curriculum offline fallback active:', msg);
+      } else {
+        console.error('Curriculum load notice:', error);
+      }
     }
   }, []);
 
@@ -218,6 +226,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     void reloadCurriculum();
+    const handleOnline = () => {
+      void reloadCurriculum();
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
   }, [reloadCurriculum]);
 
   useEffect(() => {

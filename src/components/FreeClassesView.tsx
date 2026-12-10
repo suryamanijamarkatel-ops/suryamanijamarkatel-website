@@ -69,6 +69,10 @@ export function FreeClassesView({
   const [saving, setSaving] = useState(false);
 
   const loadFreeClasses = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const snap = await getDocs(query(collection(db, 'freeClasses'), limit(150)));
@@ -79,7 +83,12 @@ export function FreeClassesView({
       loaded.sort((a, b) => a.order - b.order);
       setCustomItems(loaded);
     } catch (error) {
-      handleFirestoreError(error, OperationType.LIST, 'freeClasses');
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.includes('offline') || msg.includes('unavailable')) {
+        console.warn('Free classes offline fallback active:', msg);
+      } else {
+        handleFirestoreError(error, OperationType.LIST, 'freeClasses');
+      }
     } finally {
       setLoading(false);
     }
