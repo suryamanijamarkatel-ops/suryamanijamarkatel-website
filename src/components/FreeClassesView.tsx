@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Edit3, Plus, Trash2, Video } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  ChevronRight,
+  Edit3,
+  Headphones,
+  Plus,
+  Search,
+  Trash2,
+  Video,
+} from 'lucide-react';
 import {
   addDoc,
   collection,
@@ -28,22 +38,79 @@ interface FreeClassesViewProps {
   onSelectCategory: (cat: FreeClassCategory) => void;
 }
 
-function getYouTubeEmbedUrl(url: string): string | null {
+type StotraViewTab = 'listen' | 'learn';
+
+function resolveVideoSource(rawUrl: string): { kind: 'iframe' | 'video'; src: string } | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
   try {
-    const parsed = new URL(url);
-    if (parsed.hostname.includes('youtube.com')) {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (host.includes('youtube.com')) {
       const v = parsed.searchParams.get('v');
-      if (v) return `https://www.youtube.com/embed/${v}`;
-      if (parsed.pathname.startsWith('/embed/')) return url;
+      if (v) return { kind: 'iframe', src: `https://www.youtube.com/embed/${v}` };
+      if (parsed.pathname.startsWith('/embed/')) return { kind: 'iframe', src: trimmed };
+      const shortsMatch = parsed.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]+)/);
+      if (shortsMatch) {
+        return { kind: 'iframe', src: `https://www.youtube.com/embed/${shortsMatch[1]}` };
+      }
+      const liveMatch = parsed.pathname.match(/^\/live\/([a-zA-Z0-9_-]+)/);
+      if (liveMatch) {
+        return { kind: 'iframe', src: `https://www.youtube.com/embed/${liveMatch[1]}` };
+      }
     }
-    if (parsed.hostname === 'youtu.be') {
-      const id = parsed.pathname.slice(1);
-      if (id) return `https://www.youtube.com/embed/${id}`;
+    if (host === 'youtu.be') {
+      const id = parsed.pathname.slice(1).split('/')[0];
+      if (id) return { kind: 'iframe', src: `https://www.youtube.com/embed/${id}` };
     }
+    if (host.includes('drive.google.com')) {
+      const driveMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      if (driveMatch) {
+        return { kind: 'iframe', src: `https://drive.google.com/file/d/${driveMatch[1]}/preview` };
+      }
+    }
+    return { kind: 'video', src: trimmed };
   } catch {
     return null;
   }
-  return null;
+}
+
+function VideoPlayerBox({
+  url,
+  title,
+  emptyTitle,
+  emptySubtitle,
+}: {
+  url: string;
+  title: string;
+  emptyTitle: string;
+  emptySubtitle: string;
+}) {
+  const source = resolveVideoSource(url);
+  if (!source) {
+    return (
+      <div className="bg-slate-50 border border-dashed border-slate-300 rounded-xl p-8 text-center space-y-2">
+        <Video className="w-8 h-8 text-slate-400 mx-auto" />
+        <p className="text-sm font-medium text-slate-800">{emptyTitle}</p>
+        <p className="text-xs text-slate-500 max-w-md mx-auto">{emptySubtitle}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="aspect-video rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
+      {source.kind === 'iframe' ? (
+        <iframe
+          src={source.src}
+          title={title}
+          className="w-full h-full border-0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowFullScreen
+        />
+      ) : (
+        <video src={source.src} controls playsInline className="w-full h-full bg-black" />
+      )}
+    </div>
+  );
 }
 
 export function FreeClassesView({
@@ -57,16 +124,29 @@ export function FreeClassesView({
   const [loading, setLoading] = useState(true);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
+  // Stotra browser state: selectable list -> detail view with Listen & Learn tabs
+  const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [stotraTab, setStotraTab] = useState<StotraViewTab>('listen');
+  const [searchQuery, setSearchQuery] = useState('');
+
   // Add / Edit Modal State (Admin & Instructor only)
   const [modalOpen, setModalOpen] = useState(false);
   const [editingDocId, setEditingDocId] = useState<string | null>(null);
   const [formCategory, setFormCategory] = useState<FreeClassCategory>(selectedCategory);
   const [formTitle, setFormTitle] = useState('');
-  const [formVideoUrl, setFormVideoUrl] = useState('');
+  const [formListenVideoUrl, setFormListenVideoUrl] = useState('');
+  const [formLearnVideoUrl, setFormLearnVideoUrl] = useState('');
   const [formSanskrit, setFormSanskrit] = useState('');
   const [formMeaning, setFormMeaning] = useState('');
   const [formOrder, setFormOrder] = useState(1);
   const [saving, setSaving] = useState(false);
+
+  // Reset detail selection when switching category
+  useEffect(() => {
+    setSelectedItemId(null);
+    setStotraTab('listen');
+    setSearchQuery('');
+  }, [selectedCategory]);
 
   const loadFreeClasses = useCallback(async () => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -105,25 +185,46 @@ export function FreeClassesView({
     [selectedCategory],
   );
 
-  // Combine Firestore items with curated defaults per category (if Firestore has items for a category, show them; otherwise show defaults)
+  // Merge Firestore items with curated defaults (defaults stay visible unless overridden by matching title)
   const categoryItems = useMemo(() => {
     const fromDb = customItems.filter((item) => item.category === selectedCategory);
-    if (fromDb.length > 0) {
-      return fromDb;
+    const defaults = DEFAULT_FREE_CLASSES.filter((item) => item.category === selectedCategory);
+    if (fromDb.length === 0) {
+      return defaults.map((item) => ({ item, isDefault: true }));
     }
-    return DEFAULT_FREE_CLASSES.filter((item) => item.category === selectedCategory);
+    const dbTitles = new Set(fromDb.map((i) => i.title.trim().toLowerCase()));
+    const merged: { item: FreeClassItem; isDefault: boolean }[] = [
+      ...fromDb.map((item) => ({ item, isDefault: false })),
+      ...defaults
+        .filter((d) => !dbTitles.has(d.title.trim().toLowerCase()))
+        .map((item) => ({ item, isDefault: true })),
+    ];
+    merged.sort((a, b) => a.item.order - b.item.order);
+    return merged;
   }, [customItems, selectedCategory]);
 
-  const hasCustomInCategory = useMemo(
-    () => customItems.some((item) => item.category === selectedCategory),
-    [customItems, selectedCategory],
-  );
+  const filteredCategoryItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return categoryItems;
+    return categoryItems.filter(
+      ({ item }) =>
+        item.title.toLowerCase().includes(q) ||
+        item.sanskritText.toLowerCase().includes(q) ||
+        item.meaningNepali.toLowerCase().includes(q),
+    );
+  }, [categoryItems, searchQuery]);
+
+  const activeEntry = useMemo(() => {
+    if (!selectedItemId) return null;
+    return categoryItems.find((entry) => entry.item.id === selectedItemId) || null;
+  }, [categoryItems, selectedItemId]);
 
   const openAddModal = () => {
     setEditingDocId(null);
     setFormCategory(selectedCategory);
     setFormTitle('');
-    setFormVideoUrl('');
+    setFormListenVideoUrl('');
+    setFormLearnVideoUrl('');
     setFormSanskrit('');
     setFormMeaning('');
     setFormOrder(categoryItems.length + 1);
@@ -134,7 +235,8 @@ export function FreeClassesView({
     setEditingDocId(isDefaultFallback ? null : item.id);
     setFormCategory(item.category);
     setFormTitle(item.title);
-    setFormVideoUrl(item.videoUrl);
+    setFormListenVideoUrl(item.listenVideoUrl || item.videoUrl || '');
+    setFormLearnVideoUrl(item.learnVideoUrl || '');
     setFormSanskrit(item.sanskritText);
     setFormMeaning(item.meaningNepali);
     setFormOrder(item.order);
@@ -146,22 +248,29 @@ export function FreeClassesView({
     if (!canManage) return;
     setSaving(true);
     setStatusMsg(null);
+    const cleanListenUrl = clampText(formListenVideoUrl, SCHEMA_LIMITS.VIDEO_URL_MAX);
+    const cleanLearnUrl = clampText(formLearnVideoUrl, SCHEMA_LIMITS.VIDEO_URL_MAX);
     const payload = {
       category: formCategory,
       title: clampText(formTitle, SCHEMA_LIMITS.LESSON_TITLE_MAX),
       sanskritText: clampText(formSanskrit, SCHEMA_LIMITS.FREE_CLASS_SANSKRIT_MAX),
       meaningNepali: clampText(formMeaning, SCHEMA_LIMITS.FREE_CLASS_MEANING_MAX),
-      videoUrl: clampText(formVideoUrl, SCHEMA_LIMITS.VIDEO_URL_MAX),
+      videoUrl: cleanListenUrl || cleanLearnUrl,
+      listenVideoUrl: cleanListenUrl,
+      learnVideoUrl: cleanLearnUrl,
       order: Math.max(1, Math.min(200, Number(formOrder) || 1)),
       updatedAt: serverTimestamp(),
     };
     try {
       if (editingDocId) {
         await updateDoc(doc(db, 'freeClasses', editingDocId), payload);
-        setStatusMsg('निःशुल्क पाठ सफलतापूर्वक अद्यावधिक गरियो।');
+        setStatusMsg('सामग्री सफलतापूर्वक अद्यावधिक गरियो।');
       } else {
-        await addDoc(collection(db, 'freeClasses'), payload);
-        setStatusMsg('नयाँ निःशुल्क पाठ सफलतापूर्वक थपियो।');
+        const ref = await addDoc(collection(db, 'freeClasses'), payload);
+        setStatusMsg('नयाँ सामग्री सफलतापूर्वक थपियो।');
+        if (selectedItemId && selectedCategory === formCategory) {
+          setSelectedItemId(ref.id);
+        }
       }
       setModalOpen(false);
       await loadFreeClasses();
@@ -176,7 +285,10 @@ export function FreeClassesView({
     if (!isAdmin) return;
     try {
       await deleteDoc(doc(db, 'freeClasses', itemId));
-      setStatusMsg('निःशुल्क पाठ हटाइयो।');
+      setStatusMsg('सामग्री हटाइयो।');
+      if (selectedItemId === itemId) {
+        setSelectedItemId(null);
+      }
       await loadFreeClasses();
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `freeClasses/${itemId}`);
@@ -195,9 +307,7 @@ export function FreeClassesView({
             <h1 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900 mt-1">
               निःशुल्क कक्षा — {activeCategoryInfo.label}
             </h1>
-            <p className="text-sm text-slate-600 mt-1">
-              {activeCategoryInfo.subtitle}
-            </p>
+            <p className="text-sm text-slate-600 mt-1">{activeCategoryInfo.subtitle}</p>
           </div>
 
           {canManage && (
@@ -207,7 +317,7 @@ export function FreeClassesView({
               className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-indigo-800 hover:bg-indigo-900 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>नयाँ पाठ थप्नुहोस्</span>
+              <span>नयाँ {activeCategoryInfo.singular} थप्नुहोस्</span>
             </button>
           )}
         </div>
@@ -247,110 +357,319 @@ export function FreeClassesView({
         </div>
       )}
 
-      {/* Content Cards for Active Category */}
+      {/* Main Content: All 5 categories share Catalog Grid -> Detail View with Listen & Learn */}
       {loading ? (
         <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
           निःशुल्क कक्षा सामग्री लोड हुँदैछ...
         </div>
-      ) : (
+      ) : activeEntry ? (
         <div className="space-y-6">
-          {categoryItems.map((item, idx) => {
-            const isDefaultFallback = !hasCustomInCategory;
-            const ytEmbed = item.videoUrl ? getYouTubeEmbedUrl(item.videoUrl) : null;
-            return (
-              <article
-                key={item.id}
-                className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-5"
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedItemId(null);
+                setStotraTab('listen');
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>सबै {activeCategoryInfo.label}मा फर्कनुहोस्</span>
+            </button>
+
+            {canManage && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openEditModal(activeEntry.item, activeEntry.isDefault)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg cursor-pointer"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>
+                    {activeEntry.isDefault
+                      ? 'भिडियो/पाठ सम्पादन गरी सेभ'
+                      : `${activeCategoryInfo.singular} सम्पादन गर्नुहोस्`}
+                  </span>
+                </button>
+                {!activeEntry.isDefault && isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteItem(activeEntry.item.id)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>हटाउनुहोस्</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          <article className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 space-y-6">
+            <div className="border-b border-slate-200 pb-5 space-y-1">
+              <p className="text-xs font-medium text-indigo-800 tabular-nums">
+                {activeCategoryInfo.label} · क्र.सं. {activeEntry.item.order}
+              </p>
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900">
+                {activeEntry.item.title}
+              </h2>
+            </div>
+
+            {/* Two Core Options: सुन्नुहोस् | पढ्नुहोस् */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => setStotraTab('listen')}
+                className={`flex items-center gap-3.5 p-4 rounded-xl border text-left transition-colors cursor-pointer ${
+                  stotraTab === 'listen'
+                    ? 'bg-indigo-800 border-indigo-800 text-white'
+                    : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+                }`}
               >
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-4">
-                  <div>
-                    <p className="text-xs font-medium text-slate-500 tabular-nums">
-                      {activeCategoryInfo.label} · पाठ {idx + 1}
-                    </p>
-                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-slate-900 mt-1">
-                      {item.title}
-                    </h2>
-                  </div>
-
-                  {canManage && (
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(item, isDefaultFallback)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-800 bg-indigo-50 hover:bg-indigo-100 rounded-lg whitespace-nowrap cursor-pointer"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                        <span>{isDefaultFallback ? 'अनुकूलन गरी सेभ' : 'सम्पादन'}</span>
-                      </button>
-                      {!isDefaultFallback && isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteItem(item.id)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg whitespace-nowrap cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>हटाउनुहोस्</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
+                <div
+                  className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                    stotraTab === 'listen'
+                      ? 'bg-white/15 text-white'
+                      : 'bg-indigo-100 text-indigo-800'
+                  }`}
+                >
+                  <Headphones className="w-5 h-5" />
                 </div>
+                <div>
+                  <p className="text-sm sm:text-base font-semibold">
+                    {activeCategoryInfo.listenLabel}
+                  </p>
+                  <p
+                    className={`text-xs mt-0.5 ${
+                      stotraTab === 'listen' ? 'text-indigo-100' : 'text-slate-500'
+                    }`}
+                  >
+                    {activeCategoryInfo.listenHint}
+                  </p>
+                </div>
+              </button>
 
-                {/* Optional Video Embed */}
-                {ytEmbed ? (
-                  <div className="aspect-video rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
-                    <iframe
-                      src={ytEmbed}
-                      title={item.title}
-                      className="w-full h-full border-0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    />
-                  </div>
-                ) : item.videoUrl ? (
-                  <div className="aspect-video rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
-                    <video src={item.videoUrl} controls className="w-full h-full" />
-                  </div>
-                ) : null}
+              <button
+                type="button"
+                onClick={() => setStotraTab('learn')}
+                className={`flex items-center gap-3.5 p-4 rounded-xl border text-left transition-colors cursor-pointer ${
+                  stotraTab === 'learn'
+                    ? 'bg-indigo-800 border-indigo-800 text-white'
+                    : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                <div
+                  className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                    stotraTab === 'learn'
+                      ? 'bg-white/15 text-white'
+                      : 'bg-indigo-100 text-indigo-800'
+                  }`}
+                >
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-sm sm:text-base font-semibold">
+                    {activeCategoryInfo.learnLabel}
+                  </p>
+                  <p
+                    className={`text-xs mt-0.5 ${
+                      stotraTab === 'learn' ? 'text-indigo-100' : 'text-slate-500'
+                    }`}
+                  >
+                    {activeCategoryInfo.learnHint}
+                  </p>
+                </div>
+              </button>
+            </div>
 
-                {/* Sanskrit Verse / Text */}
-                {item.sanskritText && (
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 sm:p-6">
-                    <p className="text-xs font-semibold text-indigo-800 mb-2 inline-flex items-center gap-1.5">
+            {stotraTab === 'listen' ? (
+              <div className="space-y-6">
+                <VideoPlayerBox
+                  url={activeEntry.item.listenVideoUrl || activeEntry.item.videoUrl || ''}
+                  title={`${activeEntry.item.title} — ${activeCategoryInfo.listenLabel}`}
+                  emptyTitle={`यस ${activeCategoryInfo.singular}को सुन्ने भिडियो छिट्टै थपिनेछ`}
+                  emptySubtitle={
+                    canManage
+                      ? `माथिको सम्पादन बटन थिचेर "${activeCategoryInfo.listenLabel} भिडियो URL" राख्नुहोस्।`
+                      : 'अहिलेका लागि तपाईं तल लेखिएको मूल संस्कृत पाठ पढ्न सक्नुहुन्छ।'
+                  }
+                />
+
+                {activeEntry.item.sanskritText && (
+                  <div className="bg-amber-50/50 border border-amber-200/80 rounded-xl p-6 sm:p-8 space-y-3">
+                    <p className="text-xs font-semibold text-indigo-800 inline-flex items-center gap-1.5">
                       <BookOpen className="w-4 h-4" />
-                      <span>मूल संस्कृत पाठ</span>
+                      <span>मूल संस्कृत पाठ (सुन्दै सँगै पढ्नुहोस्)</span>
                     </p>
-                    <p className="font-display text-base sm:text-lg text-slate-900 leading-loose whitespace-pre-wrap">
-                      {item.sanskritText}
+                    <p className="font-display text-lg sm:text-xl text-slate-900 leading-loose whitespace-pre-wrap">
+                      {activeEntry.item.sanskritText}
                     </p>
                   </div>
                 )}
 
-                {/* Nepali Explanation */}
-                {item.meaningNepali && (
-                  <div className="space-y-1.5">
+                {activeEntry.item.meaningNepali && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 sm:p-6 space-y-1.5">
+                    <h3 className="text-sm font-semibold text-slate-900">नेपाली भावार्थ</h3>
+                    <p className="text-sm sm:text-base text-slate-700 leading-relaxed whitespace-pre-wrap">
+                      {activeEntry.item.meaningNepali}
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <VideoPlayerBox
+                  url={activeEntry.item.learnVideoUrl || ''}
+                  title={`${activeEntry.item.title} — ${activeCategoryInfo.learnLabel}`}
+                  emptyTitle={`यस ${activeCategoryInfo.singular}को पढाइएको कक्षा भिडियो छिट्टै थपिनेछ`}
+                  emptySubtitle={
+                    canManage
+                      ? `माथिको सम्पादन बटन थिचेर "${activeCategoryInfo.learnLabel} भिडियो URL" राख्नुहोस्।`
+                      : 'अहिलेका लागि तपाईं तलको नेपाली भावार्थ र मूल पाठबाट अभ्यास गर्न सक्नुहुन्छ।'
+                  }
+                />
+
+                {activeEntry.item.meaningNepali && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 sm:p-6 space-y-1.5">
                     <h3 className="text-sm font-semibold text-slate-900">
-                      नेपाली भावार्थ तथा विवरण
+                      अर्थ र अध्ययन मार्गदर्शन
                     </h3>
                     <p className="text-sm sm:text-base text-slate-700 leading-relaxed whitespace-pre-wrap">
-                      {item.meaningNepali}
+                      {activeEntry.item.meaningNepali}
                     </p>
                   </div>
                 )}
-              </article>
-            );
-          })}
+
+                {activeEntry.item.sanskritText && (
+                  <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-2">
+                    <p className="text-xs font-semibold text-slate-600">
+                      अभ्यासका लागि मूल संस्कृत सन्दर्भ
+                    </p>
+                    <p className="font-display text-base sm:text-lg text-slate-900 leading-loose whitespace-pre-wrap">
+                      {activeEntry.item.sanskritText}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+          </article>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-sm text-slate-600">
+              जुन {activeCategoryInfo.singular} सुन्न वा पढ्न मन लाग्छ, त्यसमा क्लिक गर्नुहोस्। (
+              {categoryItems.length} उपलब्ध)
+            </p>
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`${activeCategoryInfo.singular} खोज्नुहोस्...`}
+                className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-700"
+              />
+            </div>
+          </div>
+
+          {filteredCategoryItems.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-600">
+              खोजिएको नाममा कुनै सामग्री भेटिएन।
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredCategoryItems.map(({ item, isDefault }) => {
+                const previewLine = item.sanskritText.split('\n')[0] || item.meaningNepali;
+                const hasListenVideo = Boolean(
+                  (item.listenVideoUrl || item.videoUrl || '').trim(),
+                );
+                const hasLearnVideo = Boolean((item.learnVideoUrl || '').trim());
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => {
+                      setSelectedItemId(item.id);
+                      setStotraTab('listen');
+                    }}
+                    className="group bg-white border border-slate-200 hover:border-indigo-300 rounded-xl p-6 flex flex-col justify-between gap-4 cursor-pointer transition-colors"
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                        <span className="font-mono-tabular font-medium text-indigo-800">
+                          {String(item.order).padStart(2, '0')} · {activeCategoryInfo.singular}
+                        </span>
+                        {canManage && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditModal(item, isDefault);
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-indigo-800 cursor-pointer"
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>सम्पादन</span>
+                          </button>
+                        )}
+                      </div>
+                      <h2 className="font-display text-lg font-semibold text-slate-900 group-hover:text-indigo-900 transition-colors leading-snug">
+                        {item.title}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-600 line-clamp-2 leading-relaxed">
+                        {previewLine}
+                      </p>
+                    </div>
+
+                    <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-3 text-[11px] font-medium text-slate-500">
+                        <span className="inline-flex items-center gap-1">
+                          <Headphones
+                            className={`w-3.5 h-3.5 ${
+                              hasListenVideo ? 'text-emerald-700' : 'text-slate-400'
+                            }`}
+                          />
+                          <span>सुन्ने</span>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1">
+                          <BookOpen
+                            className={`w-3.5 h-3.5 ${
+                              hasLearnVideo ? 'text-emerald-700' : 'text-slate-400'
+                            }`}
+                          />
+                          <span>पढ्ने</span>
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-800 group-hover:translate-x-0.5 transition-transform">
+                        <span>खोल्नुहोस्</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Admin / Instructor Add or Edit Free Class Modal */}
+      {/* Admin / Instructor Add or Edit Modal */}
       {modalOpen && canManage && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-200 pb-4">
               <h3 className="text-lg font-semibold text-slate-900 inline-flex items-center gap-2">
                 <Video className="w-5 h-5 text-indigo-800" />
-                <span>{editingDocId ? 'निःशुल्क पाठ सम्पादन' : 'नयाँ निःशुल्क पाठ थप्नुहोस्'}</span>
+                <span>
+                  {editingDocId
+                    ? formCategory === 'stotra'
+                      ? 'स्तोत्र सम्पादन'
+                      : 'निःशुल्क पाठ सम्पादन'
+                    : formCategory === 'stotra'
+                      ? 'नयाँ स्तोत्र थप्नुहोस्'
+                      : 'नयाँ निःशुल्क पाठ थप्नुहोस्'}
+                </span>
               </h3>
               <button
                 type="button"
@@ -396,9 +715,7 @@ export function FreeClassesView({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  शीर्षक
-                </label>
+                <label className="block text-xs font-medium text-slate-700 mb-1">शीर्षक</label>
                 <input
                   type="text"
                   required
@@ -410,18 +727,36 @@ export function FreeClassesView({
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  भिडियो URL (वैकल्पिक — YouTube वा MP4 लिङ्क)
-                </label>
-                <input
-                  type="url"
-                  maxLength={SCHEMA_LIMITS.VIDEO_URL_MAX}
-                  value={formVideoUrl}
-                  onChange={(e) => setFormVideoUrl(e.target.value)}
-                  placeholder="https://www.youtube.com/watch?v=..."
-                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
-                />
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                <p className="text-xs font-semibold text-slate-900">
+                  भिडियो लिङ्कहरू (YouTube, Google Drive वा MP4)
+                </p>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    सुन्नुहोस् भिडियो URL (गायन / पाठ सुन्ने भिडियो)
+                  </label>
+                  <input
+                    type="url"
+                    maxLength={SCHEMA_LIMITS.VIDEO_URL_MAX}
+                    value={formListenVideoUrl}
+                    onChange={(e) => setFormListenVideoUrl(e.target.value)}
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    पढ्नुहोस् भिडियो URL (पढाएको / उच्चारण सिकाइएको भिडियो)
+                  </label>
+                  <input
+                    type="url"
+                    maxLength={SCHEMA_LIMITS.VIDEO_URL_MAX}
+                    value={formLearnVideoUrl}
+                    onChange={(e) => setFormLearnVideoUrl(e.target.value)}
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+                  />
+                </div>
               </div>
 
               <div>
@@ -429,7 +764,7 @@ export function FreeClassesView({
                   मूल संस्कृत श्लोक / मन्त्र / पाठ
                 </label>
                 <textarea
-                  rows={4}
+                  rows={5}
                   maxLength={SCHEMA_LIMITS.FREE_CLASS_SANSKRIT_MAX}
                   value={formSanskrit}
                   onChange={(e) => setFormSanskrit(e.target.value)}

@@ -258,13 +258,16 @@ service cloud.firestore {
         'category', 'title', 'sanskritText', 'meaningNepali', 'videoUrl', 'order', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'category', 'title', 'sanskritText', 'meaningNepali', 'videoUrl', 'order', 'updatedAt'
+        'category', 'title', 'sanskritText', 'meaningNepali', 'videoUrl',
+        'listenVideoUrl', 'learnVideoUrl', 'order', 'updatedAt'
       ]) &&
       data.category in ['stotra', 'vaidik', 'karmakanda', 'grantha', 'nitishloka'] &&
       data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
       data.sanskritText is string && data.sanskritText.size() <= 5000 &&
       data.meaningNepali is string && data.meaningNepali.size() <= 4000 &&
       data.videoUrl is string && data.videoUrl.size() <= 1000 &&
+      (!('listenVideoUrl' in data) || (data.listenVideoUrl is string && data.listenVideoUrl.size() <= 1000)) &&
+      (!('learnVideoUrl' in data) || (data.learnVideoUrl is string && data.learnVideoUrl.size() <= 1000)) &&
       data.order is int && data.order >= 1 && data.order <= 200 &&
       data.updatedAt is timestamp;
     }
@@ -277,12 +280,15 @@ service cloud.firestore {
         'curriculumHeading', 'curriculumSubheading', 'updatedAt'
       ]) &&
       data.keys().hasOnly([
-        'adminWhatsapp', 'heroEyebrow', 'heroHeadline', 'heroSubtitle',
+        'adminWhatsapp', 'youtubeUrl', 'facebookUrl',
+        'heroEyebrow', 'heroHeadline', 'heroSubtitle',
         'heroShowcaseMode', 'heroVideoUrl', 'heroNoticeTitle', 'heroNoticeBody',
         'teacherTitle', 'teacherHeading', 'teacherBio',
         'curriculumHeading', 'curriculumSubheading', 'updatedAt'
       ]) &&
       data.adminWhatsapp is string && data.adminWhatsapp.size() <= 30 &&
+      (!('youtubeUrl' in data) || (data.youtubeUrl is string && data.youtubeUrl.size() <= 500)) &&
+      (!('facebookUrl' in data) || (data.facebookUrl is string && data.facebookUrl.size() <= 500)) &&
       data.heroEyebrow is string && data.heroEyebrow.size() <= 240 &&
       data.heroHeadline is string && data.heroHeadline.size() <= 240 &&
       data.heroSubtitle is string && data.heroSubtitle.size() <= 1500 &&
@@ -683,7 +689,8 @@ service cloud.firestore {
         isValidFreeClassItem(incoming()) &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'category', 'title', 'sanskritText', 'meaningNepali', 'videoUrl', 'order', 'updatedAt'
+          'category', 'title', 'sanskritText', 'meaningNepali', 'videoUrl',
+          'listenVideoUrl', 'learnVideoUrl', 'order', 'updatedAt'
         ]);
 
       allow delete: if isValidId(itemId) && isAdmin();
@@ -704,7 +711,8 @@ service cloud.firestore {
         isValidSiteConfig(incoming()) &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'adminWhatsapp', 'heroEyebrow', 'heroHeadline', 'heroSubtitle',
+          'adminWhatsapp', 'youtubeUrl', 'facebookUrl',
+          'heroEyebrow', 'heroHeadline', 'heroSubtitle',
           'heroShowcaseMode', 'heroVideoUrl', 'heroNoticeTitle', 'heroNoticeBody',
           'teacherTitle', 'teacherHeading', 'teacherBio',
           'curriculumHeading', 'curriculumSubheading', 'updatedAt'

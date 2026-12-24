@@ -178,6 +178,8 @@ export interface FreeClassItem {
   sanskritText: string;
   meaningNepali: string;
   videoUrl: string;
+  listenVideoUrl?: string;
+  learnVideoUrl?: string;
   order: number;
   updatedAt?: Timestamp;
 }
@@ -186,6 +188,8 @@ export type HeroShowcaseMode = 'photo' | 'video' | 'notice';
 
 export interface SiteConfig {
   adminWhatsapp: string;
+  youtubeUrl?: string;
+  facebookUrl?: string;
   heroEyebrow: string;
   heroHeadline: string;
   heroSubtitle: string;

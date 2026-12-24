@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ExternalLink, MessageCircle, Youtube } from 'lucide-react';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar, type AppView } from './components/Navbar';
@@ -10,8 +11,18 @@ import { AdminDashboardView } from './components/AdminDashboardView';
 import { ScreenProtectionGuard } from './components/ScreenProtectionGuard';
 import type { FreeClassCategory } from './types/course';
 
+function formatWhatsappHref(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  const normalized = !digits
+    ? '9779845235126'
+    : digits.length === 10 && digits.startsWith('9')
+      ? `977${digits}`
+      : digits;
+  return `https://wa.me/${normalized}`;
+}
+
 function AppShell() {
-  const { authReady, authError, courseSettings } = useAuth();
+  const { authReady, authError, courseSettings, siteConfig } = useAuth();
   const [activeView, setActiveView] = useState<AppView>('curriculum');
   const [selectedLessonOrder, setSelectedLessonOrder] = useState<number>(1);
   const [selectedFreeCategory, setSelectedFreeCategory] = useState<FreeClassCategory>('stotra');
@@ -82,11 +93,11 @@ function AppShell() {
         </main>
 
         <footer className="border-t border-slate-200 bg-white">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-500">
             <p>
               © {new Date().getFullYear()} संस्कृत भाषा · {courseSettings.teacherName}
             </p>
-            <div className="flex flex-wrap items-center gap-6">
+            <div className="flex flex-wrap items-center justify-center gap-5">
               <button
                 type="button"
                 onClick={() => handleNavigate('curriculum')}
@@ -115,6 +126,40 @@ function AppShell() {
               >
                 शुल्क र पहुँच
               </button>
+              <span aria-hidden="true" className="text-slate-300 hidden sm:inline">
+                |
+              </span>
+              {siteConfig.youtubeUrl && (
+                <a
+                  href={siteConfig.youtubeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-red-700 hover:underline font-medium"
+                >
+                  <Youtube className="w-3.5 h-3.5" />
+                  <span>YouTube</span>
+                </a>
+              )}
+              {siteConfig.facebookUrl && (
+                <a
+                  href={siteConfig.facebookUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-blue-700 hover:underline font-medium"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Facebook</span>
+                </a>
+              )}
+              <a
+                href={formatWhatsappHref(siteConfig.adminWhatsapp)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-emerald-700 hover:underline font-medium"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>WhatsApp</span>
+              </a>
             </div>
           </div>
         </footer>

@@ -529,6 +529,14 @@
           "type": "string",
           "maxLength": 1000
         },
+        "listenVideoUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "learnVideoUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
         "order": {
           "type": "integer"
         },
@@ -547,6 +555,14 @@
         "adminWhatsapp": {
           "type": "string",
           "maxLength": 30
+        },
+        "youtubeUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "facebookUrl": {
+          "type": "string",
+          "maxLength": 500
         },
         "heroEyebrow": {
           "type": "string",

@@ -18,6 +18,8 @@ export const DEFAULT_COURSE_SETTINGS: Omit<CourseSettings, 'updatedAt'> = {
 
 export const DEFAULT_SITE_CONFIG: Omit<SiteConfig, 'updatedAt'> = {
   adminWhatsapp: '9779845235126',
+  youtubeUrl: 'https://www.youtube.com/channel/UCzQ19COA-lRhgsvVtkxGiPQ',
+  facebookUrl: '',
   heroEyebrow: 'आचार्य सूर्यमणि जमरकट्टेल · २२ क्रमबद्ध भिडियो पाठ',
   heroHeadline: 'संस्कृत भाषा सहज, शुद्ध र क्रमबद्ध रूपमा सिक्नुहोस्',
   heroSubtitle:

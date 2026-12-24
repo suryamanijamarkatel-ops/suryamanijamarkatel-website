@@ -4,20 +4,27 @@ import {
   BookOpen,
   Camera,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Edit3,
+  ExternalLink,
   Image as ImageIcon,
   Lock,
   Megaphone,
+  MessageCircle,
   Play,
+  RefreshCw,
   Save,
   Search,
+  Sparkles,
   Unlock,
   Upload,
   Video,
   X,
+  Youtube,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { DAILY_SUBHASHITAS } from '../data/sanskritFreeClasses';
 import { compressImageFileToDataUrl } from '../lib/imageUpload';
 import { SCHEMA_LIMITS, type HeroShowcaseMode, type LessonMetadata } from '../types/course';
 import type { AppView } from './Navbar';
@@ -25,6 +32,39 @@ import type { AppView } from './Navbar';
 interface LandingCurriculumViewProps {
   onSelectLesson: (order: number) => void;
   onNavigate: (view: AppView) => void;
+}
+
+const FAQ_ITEMS = [
+  {
+    q: 'कोर्स कसरी सुरु गर्ने?',
+    a: 'माथिको "लगइन गर्नुहोस्" बटनबाट आफ्नो Google खातामार्फत लगइन गर्नुहोस्। पाठ १ निःशुल्क रूपमा तुरुन्त हेर्न सक्नुहुन्छ। बाँकी सबै २२ पाठ खोल्न "शुल्क र पहुँच" पृष्ठबाट शुल्क भुक्तानी गरी विवरण पठाउनुहोस्।',
+  },
+  {
+    q: 'पेमेन्ट गरेपछि कति समयमा कक्षा खुल्छ?',
+    a: 'तपाईंले eSewa, Khalti वा बैंक QR मार्फत शुल्क भुक्तानी गरी फारम पठाएपछि एडमिनले WhatsApp वा वेबसाइटबाट विवरण रूजु गर्नुहुन्छ। सामान्यतया केही मिनेटदेखि केही घण्टाभित्रै तपाईंको खातामा सबै २२ पाठ खुल्दछन्।',
+  },
+  {
+    q: 'कुनै पाठको परीक्षामा फेल भए के हुन्छ?',
+    a: 'प्रत्येक पाठको १० अंकको परीक्षामा कम्तीमा ५ अंक ल्याएपछि मात्र अर्को पाठ खुल्छ। यदि ५ अंक पुगेन भने नआत्तिई पाठ पुनः अध्ययन गरेर जति पटक चाहनुहुन्छ परीक्षा फेरि दिन सक्नुहुन्छ।',
+  },
+  {
+    q: 'पाठ बुझिएन वा कुनै त्रुटि देखिए कहाँ जानकारी दिने?',
+    a: 'हरेक पाठको तल "नबुझेको कुरा / प्रश्न" र "पाठ त्रुटि / सुझाव" पठाउने व्यवस्था छ। एडमिन वा प्रशिक्षकले त्यसलाई सच्याएपछि वा जवाफ दिएपछि तपाईंले त्यहीँ "समस्या सुधार गरिएको छ" भन्ने सूचना देख्नुहुनेछ।',
+  },
+  {
+    q: 'निःशुल्क कक्षाका लागि पनि शुल्क तिर्नु पर्छ?',
+    a: 'पर्दैन। "निःशुल्क कक्षा" अन्तर्गतका स्तोत्र संग्रह, वैदिक पाठ, कर्मकाण्ड, ग्रन्थ र नीतिश्लोक सबैका लागि पूर्णतः निःशुल्क खुला छन्।',
+  },
+];
+
+function formatWhatsappHref(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  const normalized = !digits
+    ? '9779845235126'
+    : digits.length === 10 && digits.startsWith('9')
+      ? `977${digits}`
+      : digits;
+  return `https://wa.me/${normalized}`;
 }
 
 function resolveHeroVideoSource(rawUrl: string): { kind: 'iframe' | 'video'; src: string } | null {
@@ -94,12 +134,25 @@ export function LandingCurriculumView({
   const [heroStatusMsg, setHeroStatusMsg] = useState<string | null>(null);
   const [heroStatusError, setHeroStatusError] = useState<string | null>(null);
 
+  // Daily Subhashita & FAQ state
+  const [shlokaIndex, setShlokaIndex] = useState<number>(() =>
+    Math.floor(Math.random() * DAILY_SUBHASHITAS.length),
+  );
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+
+  const currentShloka = DAILY_SUBHASHITAS[shlokaIndex % DAILY_SUBHASHITAS.length];
+  const handleNextShloka = () => {
+    setShlokaIndex((prev) => (prev + 1) % DAILY_SUBHASHITAS.length);
+  };
+
   // Admin inline website text editor
   const [editingTexts, setEditingTexts] = useState(false);
   const [savingTexts, setSavingTexts] = useState(false);
   const [textMsg, setTextMsg] = useState<string | null>(null);
   const [draftConfig, setDraftConfig] = useState({
     adminWhatsapp: siteConfig.adminWhatsapp,
+    youtubeUrl: siteConfig.youtubeUrl || '',
+    facebookUrl: siteConfig.facebookUrl || '',
     heroEyebrow: siteConfig.heroEyebrow,
     heroHeadline: siteConfig.heroHeadline,
     heroSubtitle: siteConfig.heroSubtitle,
@@ -117,6 +170,8 @@ export function LandingCurriculumView({
   useEffect(() => {
     setDraftConfig({
       adminWhatsapp: siteConfig.adminWhatsapp,
+      youtubeUrl: siteConfig.youtubeUrl || '',
+      facebookUrl: siteConfig.facebookUrl || '',
       heroEyebrow: siteConfig.heroEyebrow,
       heroHeadline: siteConfig.heroHeadline,
       heroSubtitle: siteConfig.heroSubtitle,
@@ -459,6 +514,32 @@ export function LandingCurriculumView({
                     onChange={(e) =>
                       setDraftConfig((p) => ({ ...p, curriculumSubheading: e.target.value }))
                     }
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    YouTube च्यानल लिंक
+                  </label>
+                  <input
+                    type="url"
+                    maxLength={500}
+                    value={draftConfig.youtubeUrl}
+                    onChange={(e) => setDraftConfig((p) => ({ ...p, youtubeUrl: e.target.value }))}
+                    placeholder="https://www.youtube.com/channel/..."
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Facebook पेज/प्रोफाइल लिंक
+                  </label>
+                  <input
+                    type="url"
+                    maxLength={500}
+                    value={draftConfig.facebookUrl}
+                    onChange={(e) => setDraftConfig((p) => ({ ...p, facebookUrl: e.target.value }))}
+                    placeholder="https://www.facebook.com/..."
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>
@@ -1045,6 +1126,138 @@ export function LandingCurriculumView({
             })}
           </div>
         )}
+      </section>
+
+      {/* आजको नीतिश्लोक / दैनिक सुभाषित */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="bg-gradient-to-br from-amber-50/90 via-white to-indigo-50/60 border border-amber-200/80 rounded-xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="space-y-3 max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-indigo-800">
+              <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>आजको नीतिश्लोक · दैनिक सुभाषित</span>
+              <span aria-hidden="true" className="text-slate-300">·</span>
+              <span className="font-medium text-slate-600">{currentShloka.source}</span>
+            </div>
+            <p className="font-display text-lg sm:text-2xl font-semibold text-slate-900 leading-relaxed whitespace-pre-line">
+              {currentShloka.sanskrit}
+            </p>
+            <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
+              <strong className="font-semibold text-slate-900">भावार्थ: </strong>
+              {currentShloka.meaningNepali}
+            </p>
+          </div>
+          <div className="shrink-0">
+            <button
+              type="button"
+              onClick={handleNextShloka}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-medium text-indigo-800 bg-white border border-indigo-200 hover:bg-indigo-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>अर्को श्लोक हेर्नुहोस्</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* प्रायः सोधिने प्रश्न (FAQ) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5">
+        <div>
+          <h2 className="font-display text-2xl sm:text-3xl font-semibold text-slate-900">
+            प्रायः सोधिने प्रश्न (FAQ)
+          </h2>
+          <p className="text-sm text-slate-600 mt-1">
+            भर्ना, शुल्क भुक्तानी, परीक्षा र अध्ययन सम्बन्धी सामान्य जिज्ञासा र उत्तरहरू
+          </p>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-200 overflow-hidden">
+          {FAQ_ITEMS.map((item, idx) => {
+            const isOpen = openFaqIndex === idx;
+            return (
+              <div key={item.q}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                  className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 text-left hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <span className="text-sm sm:text-base font-semibold text-slate-900">
+                    {item.q}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-150 ${
+                      isOpen ? 'rotate-180 text-indigo-800' : ''
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="px-5 sm:px-6 pb-5 pt-0.5 text-sm text-slate-600 leading-relaxed max-w-4xl">
+                    {item.a}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* सम्पर्क / YouTube र सामाजिक सञ्जाल लिंक */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-1.5 max-w-xl">
+            <h2 className="font-display text-xl sm:text-2xl font-semibold text-slate-900">
+              सम्पर्क र सामाजिक सञ्जालमा जोडिनुहोस्
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              नयाँ भिडियो कक्षा, स्तोत्र पाठ र सूचनाहरूका लागि YouTube, Facebook वा WhatsApp बाट सिधै जोडिनुहोस्।
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {siteConfig.youtubeUrl && (
+              <a
+                href={siteConfig.youtubeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors whitespace-nowrap"
+              >
+                <Youtube className="w-4 h-4" />
+                <span>YouTube च्यानल</span>
+                <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+              </a>
+            )}
+            {siteConfig.facebookUrl && (
+              <a
+                href={siteConfig.facebookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+              >
+                <ExternalLink className="w-4 h-4" />
+                <span>Facebook पेज</span>
+              </a>
+            )}
+            <a
+              href={formatWhatsappHref(siteConfig.adminWhatsapp)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>WhatsApp सम्पर्क</span>
+            </a>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setEditingTexts(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg cursor-pointer"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>लिंक सम्पादन</span>
+              </button>
+            )}
+          </div>
+        </div>
       </section>
     </div>
   );

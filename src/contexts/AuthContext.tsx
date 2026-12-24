@@ -325,6 +325,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         : 'photo';
     const cleanPayload = {
       adminWhatsapp: clampText(next.adminWhatsapp, SCHEMA_LIMITS.WHATSAPP_MAX),
+      youtubeUrl: clampText(next.youtubeUrl || '', 500),
+      facebookUrl: clampText(next.facebookUrl || '', 500),
       heroEyebrow: clampText(next.heroEyebrow, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
       heroHeadline: clampText(next.heroHeadline, SCHEMA_LIMITS.SITE_HEADLINE_MAX),
       heroSubtitle: clampText(next.heroSubtitle, SCHEMA_LIMITS.SITE_TEXT_MAX),

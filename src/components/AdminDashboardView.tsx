@@ -95,6 +95,8 @@ export function AdminDashboardView() {
   const [khaltiId, setKhaltiId] = useState(courseSettings.khaltiId);
   const [bankAccount, setBankAccount] = useState(courseSettings.bankAccount);
   const [adminWhatsapp, setAdminWhatsapp] = useState(siteConfig.adminWhatsapp);
+  const [youtubeUrl, setYoutubeUrl] = useState(siteConfig.youtubeUrl || '');
+  const [facebookUrl, setFacebookUrl] = useState(siteConfig.facebookUrl || '');
   const [heroEyebrow, setHeroEyebrow] = useState(siteConfig.heroEyebrow);
   const [heroHeadline, setHeroHeadline] = useState(siteConfig.heroHeadline);
   const [heroSubtitle, setHeroSubtitle] = useState(siteConfig.heroSubtitle);
@@ -122,6 +124,8 @@ export function AdminDashboardView() {
 
   useEffect(() => {
     setAdminWhatsapp(siteConfig.adminWhatsapp);
+    setYoutubeUrl(siteConfig.youtubeUrl || '');
+    setFacebookUrl(siteConfig.facebookUrl || '');
     setHeroEyebrow(siteConfig.heroEyebrow);
     setHeroHeadline(siteConfig.heroHeadline);
     setHeroSubtitle(siteConfig.heroSubtitle);
@@ -380,6 +384,8 @@ export function AdminDashboardView() {
       });
       await saveSiteConfig({
         adminWhatsapp,
+        youtubeUrl,
+        facebookUrl,
         heroEyebrow,
         heroHeadline,
         heroSubtitle,
@@ -1139,6 +1145,32 @@ export function AdminDashboardView() {
                   type="text"
                   value={bankAccount}
                   onChange={(e) => setBankAccount(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  YouTube च्यानल लिंक
+                </label>
+                <input
+                  type="url"
+                  maxLength={500}
+                  value={youtubeUrl}
+                  onChange={(e) => setYoutubeUrl(e.target.value)}
+                  placeholder="https://www.youtube.com/channel/..."
+                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Facebook पेज/प्रोफाइल लिंक
+                </label>
+                <input
+                  type="url"
+                  maxLength={500}
+                  value={facebookUrl}
+                  onChange={(e) => setFacebookUrl(e.target.value)}
+                  placeholder="https://www.facebook.com/..."
                   className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg"
                 />
               </div>
