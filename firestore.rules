@@ -259,7 +259,7 @@ service cloud.firestore {
       ]) &&
       data.keys().hasOnly([
         'category', 'title', 'sanskritText', 'meaningNepali', 'videoUrl',
-        'listenVideoUrl', 'learnVideoUrl', 'order', 'updatedAt'
+        'listenVideoUrl', 'learnVideoUrl', 'order', 'hidden', 'updatedAt'
       ]) &&
       data.category in ['stotra', 'vaidik', 'karmakanda', 'grantha', 'nitishloka'] &&
       data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
@@ -269,6 +269,7 @@ service cloud.firestore {
       (!('listenVideoUrl' in data) || (data.listenVideoUrl is string && data.listenVideoUrl.size() <= 1000)) &&
       (!('learnVideoUrl' in data) || (data.learnVideoUrl is string && data.learnVideoUrl.size() <= 1000)) &&
       data.order is int && data.order >= 1 && data.order <= 200 &&
+      (!('hidden' in data) || data.hidden is bool) &&
       data.updatedAt is timestamp;
     }
 
@@ -682,6 +683,7 @@ service cloud.firestore {
       allow create: if isValidId(itemId) &&
         (isAdmin() || isInstructor()) &&
         isValidFreeClassItem(incoming()) &&
+        (!('hidden' in incoming()) || incoming().hidden == false || isAdmin()) &&
         incoming().updatedAt == request.time;
 
       allow update: if isValidId(itemId) &&
@@ -690,8 +692,9 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'category', 'title', 'sanskritText', 'meaningNepali', 'videoUrl',
-          'listenVideoUrl', 'learnVideoUrl', 'order', 'updatedAt'
-        ]);
+          'listenVideoUrl', 'learnVideoUrl', 'order', 'hidden', 'updatedAt'
+        ]) &&
+        (!(incoming().diff(existing()).affectedKeys().hasAny(['hidden'])) || isAdmin());
 
       allow delete: if isValidId(itemId) && isAdmin();
     }

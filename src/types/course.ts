@@ -181,6 +181,7 @@ export interface FreeClassItem {
   listenVideoUrl?: string;
   learnVideoUrl?: string;
   order: number;
+  hidden?: boolean;
   updatedAt?: Timestamp;
 }
 

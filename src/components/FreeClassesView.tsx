@@ -19,6 +19,7 @@ import {
   limit,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
 } from 'firebase/firestore';
 import { useAuth } from '../contexts/AuthContext';
@@ -141,6 +142,13 @@ export function FreeClassesView({
   const [formOrder, setFormOrder] = useState(1);
   const [saving, setSaving] = useState(false);
 
+  // In-app delete confirmation state (Admin only)
+  const [pendingDelete, setPendingDelete] = useState<{
+    item: FreeClassItem;
+    isDefault: boolean;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   // Reset detail selection when switching category
   useEffect(() => {
     setSelectedItemId(null);
@@ -185,18 +193,26 @@ export function FreeClassesView({
     [selectedCategory],
   );
 
-  // Merge Firestore items with curated defaults (defaults stay visible unless overridden by matching title)
+  // Merge Firestore items with curated defaults (respecting hidden tombstones & overrides)
   const categoryItems = useMemo(() => {
-    const fromDb = customItems.filter((item) => item.category === selectedCategory);
-    const defaults = DEFAULT_FREE_CLASSES.filter((item) => item.category === selectedCategory);
+    const hiddenIds = new Set(
+      customItems.filter((item) => item.hidden === true).map((item) => item.id),
+    );
+    const fromDb = customItems.filter(
+      (item) => item.hidden !== true && item.category === selectedCategory,
+    );
+    const defaults = DEFAULT_FREE_CLASSES.filter(
+      (item) => item.category === selectedCategory && !hiddenIds.has(item.id),
+    );
     if (fromDb.length === 0) {
       return defaults.map((item) => ({ item, isDefault: true }));
     }
+    const dbIds = new Set(fromDb.map((i) => i.id));
     const dbTitles = new Set(fromDb.map((i) => i.title.trim().toLowerCase()));
     const merged: { item: FreeClassItem; isDefault: boolean }[] = [
       ...fromDb.map((item) => ({ item, isDefault: false })),
       ...defaults
-        .filter((d) => !dbTitles.has(d.title.trim().toLowerCase()))
+        .filter((d) => !dbIds.has(d.id) && !dbTitles.has(d.title.trim().toLowerCase()))
         .map((item) => ({ item, isDefault: true })),
     ];
     merged.sort((a, b) => a.item.order - b.item.order);
@@ -281,17 +297,55 @@ export function FreeClassesView({
     }
   };
 
-  const handleDeleteItem = async (itemId: string) => {
-    if (!isAdmin) return;
+  const handleConfirmDelete = async () => {
+    if (!isAdmin || !pendingDelete) return;
+    const { item, isDefault } = pendingDelete;
+    setDeleting(true);
+    setStatusMsg(null);
+    const buildTombstone = (target: FreeClassItem) => ({
+      category: target.category,
+      title: clampText(target.title, SCHEMA_LIMITS.LESSON_TITLE_MAX) || target.id,
+      sanskritText: '',
+      meaningNepali: '',
+      videoUrl: '',
+      listenVideoUrl: '',
+      learnVideoUrl: '',
+      order: Math.max(1, Math.min(200, Math.round(target.order) || 1)),
+      hidden: true,
+      updatedAt: serverTimestamp(),
+    });
     try {
-      await deleteDoc(doc(db, 'freeClasses', itemId));
-      setStatusMsg('सामग्री हटाइयो।');
-      if (selectedItemId === itemId) {
+      if (isDefault) {
+        await setDoc(doc(db, 'freeClasses', item.id), buildTombstone(item));
+      } else {
+        await deleteDoc(doc(db, 'freeClasses', item.id));
+        const normalizedTitle = item.title.trim().toLowerCase();
+        const matchingDefault = DEFAULT_FREE_CLASSES.find(
+          (d) =>
+            d.category === item.category &&
+            d.title.trim().toLowerCase() === normalizedTitle,
+        );
+        if (matchingDefault) {
+          await setDoc(
+            doc(db, 'freeClasses', matchingDefault.id),
+            buildTombstone(matchingDefault),
+          );
+        }
+      }
+      setStatusMsg(`"${item.title}" सफलतापूर्वक हटाइयो।`);
+      if (selectedItemId === item.id) {
         setSelectedItemId(null);
       }
+      setPendingDelete(null);
       await loadFreeClasses();
     } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, `freeClasses/${itemId}`);
+      handleFirestoreError(
+        error,
+        isDefault ? OperationType.WRITE : OperationType.DELETE,
+        `freeClasses/${item.id}`,
+      );
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -391,10 +445,15 @@ export function FreeClassesView({
                       : `${activeCategoryInfo.singular} सम्पादन गर्नुहोस्`}
                   </span>
                 </button>
-                {!activeEntry.isDefault && isAdmin && (
+                {isAdmin && (
                   <button
                     type="button"
-                    onClick={() => void handleDeleteItem(activeEntry.item.id)}
+                    onClick={() =>
+                      setPendingDelete({
+                        item: activeEntry.item,
+                        isDefault: activeEntry.isDefault,
+                      })
+                    }
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-lg cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -600,17 +659,32 @@ export function FreeClassesView({
                           {String(item.order).padStart(2, '0')} · {activeCategoryInfo.singular}
                         </span>
                         {canManage && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEditModal(item, isDefault);
-                            }}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-indigo-800 cursor-pointer"
-                          >
-                            <Edit3 className="w-3 h-3" />
-                            <span>सम्पादन</span>
-                          </button>
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditModal(item, isDefault);
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-indigo-800 cursor-pointer"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>सम्पादन</span>
+                            </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPendingDelete({ item, isDefault });
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-red-600 hover:text-red-800 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>हटाउनुहोस्</span>
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
                       <h2 className="font-display text-lg font-semibold text-slate-900 group-hover:text-indigo-900 transition-colors leading-snug">
@@ -804,6 +878,54 @@ export function FreeClassesView({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Delete Confirmation Modal */}
+      {pendingDelete && isAdmin && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="free-class-delete-title"
+        >
+          <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-lg bg-red-50 text-red-700 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h3
+                  id="free-class-delete-title"
+                  className="text-base font-semibold text-slate-900"
+                >
+                  के यो सामग्री हटाउने हो?
+                </h3>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  &ldquo;{pendingDelete.item.title}&rdquo; ({activeCategoryInfo.label}) वेबसाइटबाट
+                  हट्नेछ।
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setPendingDelete(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg cursor-pointer disabled:opacity-50"
+              >
+                रद्द गर्नुहोस्
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void handleConfirmDelete()}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-700 hover:bg-red-800 rounded-lg cursor-pointer disabled:opacity-50"
+              >
+                {deleting ? 'हटाउँदै...' : 'पक्का हटाउनुहोस्'}
+              </button>
+            </div>
           </div>
         </div>
       )}

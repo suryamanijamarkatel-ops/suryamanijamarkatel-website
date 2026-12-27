@@ -540,6 +540,9 @@
         "order": {
           "type": "integer"
         },
+        "hidden": {
+          "type": "boolean"
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
